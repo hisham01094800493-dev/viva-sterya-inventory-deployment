@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, or } from "drizzle-orm";
 import {
   auditLogs,
   buildings,
@@ -244,7 +244,19 @@ const managers = await db
   );
   if (!recipients.length) return 0;
   const link = buildDailyReportNotificationLink(reportDate, projectId);
-  await Promise.all(recipients.map(manager => db.insert(notifications).values({ recipientUserId: manager.id, createdBy: null, notificationType: "daily_report", title, message: content, priority: "normal", link })));
+  // احتفظ بإشعار تقرير واحد فقط لكل مشروع وحساب حتى لا يعود تقرير الأمس
+  // مع تقرير اليوم عند تشغيل الـ Heartbeat أو ترك إشعار سابق مقروءًا.
+  const dailyReportLinkPattern = projectId == null
+    ? "/project-work-center?date=%"
+    : `/project-work-center?date=%&projectId=${projectId}`;
+  await Promise.all(recipients.map(async manager => {
+    await db.delete(notifications).where(and(
+      eq(notifications.recipientUserId, manager.id),
+      eq(notifications.notificationType, "daily_report"),
+      like(notifications.link, dailyReportLinkPattern),
+    ));
+    await db.insert(notifications).values({ recipientUserId: manager.id, createdBy: null, notificationType: "daily_report", title, message: content, priority: "normal", link });
+  }));
   return recipients.length;
 }
 

@@ -127,4 +127,13 @@ describe("عزل جدولة التقرير اليومي بين المشاريع"
     expect(settingsPageSource).toContain("scheduleTime, projectId: settingsActiveProject?.id ?? null }");
     expect(settingsPageSource).toContain("const pickSetting = (key: string) => rows.find(item => item.key === `${key}${scopeSuffix}`) ?? rows.find(item => item.key === key);");
   });
+  it("تنظف الجدولة إشعار التقرير السابق لنفس الحساب والمشروع قبل إنشاء إشعار اليوم", () => {
+    expect(schedulerSource).toContain('eq(notifications.notificationType, "daily_report")');
+    expect(schedulerSource).toContain("like(notifications.link, dailyReportLinkPattern)");
+    expect(schedulerSource).toContain("await db.insert(notifications).values");
+  });
+  it("تسمح للمستخدم بمسح إشعاراته المقروءة نهائيًا", () => {
+    expect(routerSource).toContain("clearRead: protectedProcedure.mutation");
+    expect(routerSource).not.toContain("clearRead: adminProcedure.mutation");
+  });
 });

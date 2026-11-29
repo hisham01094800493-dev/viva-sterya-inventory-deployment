@@ -798,7 +798,7 @@ export const appRouter = router({
     sent: adminProcedure.query(({ ctx }) => safe(() => listNotificationsCreatedBy(ctx.user.id, 500))),
     markRead: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => safe(() => markNotificationRead({ id: input.id, userId: ctx.user.id }))),
     markAllRead: protectedProcedure.mutation(({ ctx }) => safe(() => markAllNotificationsRead(ctx.user.id))),
-    clearRead: adminProcedure.mutation(async ({ ctx }) => { const result = await safe(() => clearReadNotifications(ctx.user.id)); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "clear_read_notifications", entity: "notifications", details: { deleted: result.deleted } }); return result; }),
+    clearRead: protectedProcedure.mutation(async ({ ctx }) => { const result = await safe(() => clearReadNotifications(ctx.user.id)); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "clear_read_notifications", entity: "notifications", details: { deleted: result.deleted } }); return result; }),
     clearMine: protectedProcedure.mutation(({ ctx }) => safe(() => deleteUserNotifications(ctx.user.id))),
     submitHelpRequest: protectedProcedure.input(z.object({ title: z.string().trim().min(3).max(255), message: z.string().trim().min(5).max(5000), priority: z.enum(["low", "normal", "high", "critical"]).default("normal") })).mutation(({ ctx, input }) => safe(() => createHelpRequest({ senderUserId: ctx.user.id, ...input }))),
     helpRequests: adminProcedure.query(() => safe(() => listHelpRequests(300))),
