@@ -3346,7 +3346,7 @@ export async function createDisbursement(input: {
         )
       )
       .limit(1);
-    if (!buildingRows[0]) {
+    if (buildingId != null && !buildingRows[0]) {
       throw new InventoryError("BAD_REQUEST", "المبنى المختار غير موجود أو غير نشط");
     }
     const unitPrice = toMoneyScaled(input.unitPrice ?? item.unitPrice);
@@ -3489,7 +3489,7 @@ export async function createDisbursementBatch(input: {
         )
       )
       .limit(1);
-    if (!buildingRows[0]) throw new InventoryError("BAD_REQUEST", "المبنى المختار غير موجود أو غير نشط");
+    if (input.buildingId != null && !buildingRows[0]) throw new InventoryError("BAD_REQUEST", "المبنى المختار غير موجود أو غير نشط");
     const warehouse = await resolveWarehouseId(
       tx,
       input.warehouseId,

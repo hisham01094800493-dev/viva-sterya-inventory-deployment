@@ -119,6 +119,27 @@ describe("inventory tRPC routers", () => {
     });
   });
 
+  it("allows a disbursement without a building", async () => {
+    vi.mocked(createDisbursement).mockResolvedValue({ id: 9 } as any);
+    const caller = appRouter.createCaller(createContext());
+    const result = await caller.disbursements.create({
+      date: "2026-08-15",
+      eznNum: "DIS-3",
+      itemCode: "A-3",
+      quantity: 3,
+      destination: "صرف عام",
+    });
+    expect(result).toEqual({ id: 9 });
+    expect(createDisbursement).toHaveBeenCalledWith({
+      date: "2026-08-15",
+      eznNum: "DIS-3",
+      itemCode: "A-3",
+      quantity: 3,
+      destination: "صرف عام",
+      projectId: null,
+    });
+  });
+
   it("passes the offline idempotency key to the disbursement service", async () => {
     vi.mocked(createDisbursement).mockResolvedValue({ id: 8, clientRequestId: "offline-1234567890" } as any);
     const caller = appRouter.createCaller(createContext());
