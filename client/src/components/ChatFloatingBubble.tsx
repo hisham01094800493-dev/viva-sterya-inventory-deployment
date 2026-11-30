@@ -5,7 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { playNotificationTone, unlockNotificationAudio } from "@/lib/notificationAudio";
 
 type Position = { right: number; bottom: number };
-const positionKey = "smart-inventory-chat-bubble-position";
+const positionKey = "smart-inventory-chat-bubble-position-v2";
 
 function readSavedPosition(): Position | null {
   try {

@@ -502,6 +502,7 @@ function FloatingQuickActions({ onNavigate, canCreateItems }: { onNavigate: (pat
 }
 
 function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { items: NavigationItem[]; activePath: string; onNavigate: (path: string) => void; darkMode: boolean }) {
+  const positionKey = "smart-inventory-mobile-shortcuts-position-v2";
   const [expanded, setExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const expandedRef = useRef(false);
@@ -509,7 +510,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
   const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
     if (typeof window === "undefined") return null;
     try {
-      const saved = JSON.parse(window.localStorage.getItem("smart-inventory-mobile-shortcuts-position") || "null");
+      const saved = JSON.parse(window.localStorage.getItem(positionKey) || "null");
       return saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
         ? clampQuickActionsPosition(saved, { width: window.innerWidth, height: window.innerHeight }, 56)
         : null;
@@ -539,7 +540,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     const keepVisible = () => setPosition(current => {
       if (!current) return current;
       const next = clampQuickActionsPosition(current, { width: window.innerWidth, height: window.innerHeight }, 56);
-      if (next.x !== current.x || next.y !== current.y) window.localStorage.setItem("smart-inventory-mobile-shortcuts-position", JSON.stringify(next));
+      if (next.x !== current.x || next.y !== current.y) window.localStorage.setItem(positionKey, JSON.stringify(next));
       return next;
     });
     window.addEventListener("resize", keepVisible);
@@ -588,7 +589,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
       const rect = event.currentTarget.getBoundingClientRect();
       const next = clampQuickActionsPosition({ x: rect.left, y: rect.top }, { width: window.innerWidth, height: window.innerHeight }, 56);
       setPosition(next);
-      window.localStorage.setItem("smart-inventory-mobile-shortcuts-position", JSON.stringify(next));
+      window.localStorage.setItem(positionKey, JSON.stringify(next));
       window.setTimeout(() => { suppressClickRef.current = false; }, 0);
     } else suppressClickRef.current = false;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
