@@ -85,8 +85,8 @@ import { collectMeasurementUnits, findMeasurementUnit, normalizeMeasurementUnit 
 import { ImageHoverPreview } from "@/components/ImageHoverPreview";
 import BarcodeScanner, { normalizeScannedBarcode } from "@/components/BarcodeScanner";
 import { ProjectsManagerCard } from "@/components/ProjectsManagerCard";
+import { formatQuantity } from "@/lib/numberFormat";
 
-const formatQuantity = (value: number | string | null | undefined) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(Number(value ?? 0));
 
 const movementPdfColumnLabels: Record<string, string> = { type: "نوع الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", name: "اسم الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل", unitPrice: "سعر الوحدة", totalValue: "الإجمالي", documentImage: "صورة الإذن" };
 const inventoryPdfColumnLabels: Record<string, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون", image: "صورة الصنف" };

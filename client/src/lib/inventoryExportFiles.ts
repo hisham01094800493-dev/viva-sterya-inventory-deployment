@@ -10,6 +10,7 @@ import type { InventoryExportItem } from "./inventoryExport";
 import { buildInventoryPdfRows, sortInventoryRowsByCategory } from "./inventoryExport";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "./inventoryExportRuntime";
 import { formatInventoryDate, inventoryDateKey } from "./inventoryDate";
+import { formatQuantity } from "./numberFormat";
 import { formatDisbursementPurpose, splitMixedArabicLatinForPdf } from "./movementPurpose";
 import type { StockVarianceRow } from "./stockVariance";
 import type { AccountItemSummary } from "./accountStatementGrouping";
@@ -94,7 +95,7 @@ export function buildInventoryUnitBalanceSummary(rows: Array<{ unit?: string | n
     totals.set(unit, (totals.get(unit) ?? 0) + Number(row.totalCurrentStock ?? 0));
   }
   if (!totals.size) return ["إجمالي الرصيد: 0"];
-  return Array.from(totals, ([unit, quantity]) => `إجمالي ${unit}: ${quantity.toLocaleString("en-US", { maximumFractionDigits: 3 })}`)
+  return Array.from(totals, ([unit, quantity]) => `إجمالي ${unit}: ${formatQuantity(quantity)}`)
     .sort((left, right) => left.localeCompare(right, "ar"));
 }
 export const PDF_THEME = { navy: [13, 79, 98] as [number, number, number], teal: [13, 113, 128] as [number, number, number], ink: [16, 42, 67] as [number, number, number], muted: [106, 126, 139] as [number, number, number], line: [197, 216, 222] as [number, number, number], soft: [246, 250, 251] as [number, number, number], gold: [241, 194, 125] as [number, number, number] };
@@ -558,7 +559,7 @@ export async function buildMovementPdf(rows: MovementExportItem[], options: { co
     autoTable(doc, {
       startY: detailsStartY,
       head: [[{ content: shapeArabic(doc, accountSummary ? "ملخص الكميات حسب الصنف" : "بيانات مجمعة"), colSpan: summaryColumnCount, styles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], halign: "center", fontStyle: "bold", lineColor: [148, 163, 184], lineWidth: 0.6 } }], ["الصنف", "صافي الكمية", ...(hasUnit ? ["الوحدة"] : []), ...(hasCurrentStock ? ["الرصيد الحالي"] : [])].map(cell => shapeArabic(doc, cell))],
-      body: options.itemSummary.map(item => [item.itemName, Number(item.netQuantity).toLocaleString("en-US"), ...(hasUnit ? [item.unit || "—"] : []), ...(hasCurrentStock ? [Number(item.currentStock ?? 0).toLocaleString("en-US")] : [])].map(cell => shapeArabic(doc, cell))),
+      body: options.itemSummary.map(item => [item.itemName, formatQuantity(item.netQuantity), ...(hasUnit ? [item.unit || "—"] : []), ...(hasCurrentStock ? [formatQuantity(item.currentStock ?? 0)] : [])].map(cell => shapeArabic(doc, cell))),
       theme: "grid",
       tableWidth: summaryWidth,
       columnStyles: { 0: { cellWidth: itemNameColumnWidth }, 1: { cellWidth: quantityColumnWidth, halign: "center" }, ...(hasUnit ? { 2: { cellWidth: unitColumnWidth, halign: "center" } } : {}), ...(hasCurrentStock ? { [hasUnit ? 3 : 2]: { cellWidth: stockColumnWidth, halign: "center" } } : {}) },
@@ -754,7 +755,7 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
   const finalStock = Number(card.item.currentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0); const totalRow = { date: "", rawDate: "", detail: "الإجمالي", movement: "", openingStock: null, addition: Number(totals.addition.toFixed(3)), returned: Number(totals.returned.toFixed(3)), disbursement: Number(totals.disbursement.toFixed(3)), runningStock: Number(finalStock.toFixed(3)), unitPrice: 0, totalValue: Number(totals.totalValue.toFixed(2)), permitNumber: "" } as unknown as ItemCardMovementPdfRow;
   const columnLabels: Record<typeof columns[number], string> = { date: "التاريخ", detail: "البيان", purpose: "اللُّزوم", permitNumber: "رقم الإذن", movement: "الحركة", openingStock: "الرصيد الأول", addition: "الإضافة", returned: "المرتجع", disbursement: "الصرف", runningStock: "الرصيد الإجمالي", unitPrice: "السعر", totalValue: "إجمالي السعر" };
   const visualColumns = [...columns].reverse();
-  const values: Record<typeof columns[number], (row: ItemCardMovementPdfRow) => string> = { date: row => row.date, detail: row => row.detail, purpose: row => row.purpose || "—", permitNumber: row => row.permitNumber, movement: row => row.movement, openingStock: row => row.openingStock === null ? "—" : row.openingStock.toFixed(3), addition: row => row.addition ? row.addition.toFixed(3) : "—", returned: row => row.returned ? row.returned.toFixed(3) : "—", disbursement: row => row.disbursement ? row.disbursement.toFixed(3) : "—", runningStock: row => row.runningStock === null ? "—" : row.runningStock.toFixed(3), unitPrice: row => row.unitPrice ? row.unitPrice.toFixed(2) : "—", totalValue: row => row.totalValue ? row.totalValue.toFixed(2) : "—" };
+  const values: Record<typeof columns[number], (row: ItemCardMovementPdfRow) => string> = { date: row => row.date, detail: row => row.detail, purpose: row => row.purpose || "—", permitNumber: row => row.permitNumber, movement: row => row.movement, openingStock: row => row.openingStock === null ? "—" : formatQuantity(row.openingStock), addition: row => row.addition ? formatQuantity(row.addition) : "—", returned: row => row.returned ? formatQuantity(row.returned) : "—", disbursement: row => row.disbursement ? formatQuantity(row.disbursement) : "—", runningStock: row => row.runningStock === null ? "—" : formatQuantity(row.runningStock), unitPrice: row => row.unitPrice ? row.unitPrice.toFixed(2) : "—", totalValue: row => row.totalValue ? row.totalValue.toFixed(2) : "—" };
   const startY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 48 : 274;
   const movementColors: Record<ItemCardMovementKind, [number, number, number]> = { "رصيد أولي": [232, 242, 250], "إضافة": [255, 255, 255], "صرف": [255, 255, 255], "مرتجع": [255, 255, 255], "تحويل": [255, 255, 255] };
   const legend = [{ label: "وارد", kind: "إضافة" as const }, { label: "صادر", kind: "صرف" as const }, { label: "مرتجع", kind: "مرتجع" as const }, { label: "تحويل", kind: "تحويل" as const }];
@@ -795,7 +796,7 @@ export async function buildMainWarehousePdf(cards: ItemCardPdfData[], options: {
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, `جرد ${options.warehouseName ?? "المخزن الرئيسي"} — الأصناف والصور`, logo, options.date, summary);
   const headers = ["الصورة", "الكود", "اسم الصنف", "التصنيف", "الوحدة", "الرصيد الحالي", "الإضافات", "المرتجعات", "المنصرف"];
-  const body = enriched.map(row => [row.image ? "" : "صورة", String(row.card.item.code ?? "—"), shapeArabic(doc, String(row.card.item.name ?? "—")), shapeArabic(doc, String(row.card.item.category ?? "بدون تصنيف")), shapeArabic(doc, String(row.card.item.unit ?? "—")), row.current.toFixed(3), row.additions.toFixed(3), row.returns.toFixed(3), row.disbursements.toFixed(3)]);
+  const body = enriched.map(row => [row.image ? "" : "صورة", String(row.card.item.code ?? "—"), shapeArabic(doc, String(row.card.item.name ?? "—")), shapeArabic(doc, String(row.card.item.category ?? "بدون تصنيف")), shapeArabic(doc, String(row.card.item.unit ?? "—")), formatQuantity(row.current), formatQuantity(row.additions), formatQuantity(row.returns), formatQuantity(row.disbursements)]);
   const pageWidth = doc.internal.pageSize.getWidth();
   autoTable(doc, {
     startY: getReportHeaderHeight(summary),
@@ -850,7 +851,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
     margin: { left: 24, right: 24, bottom: 44 },
     tableWidth: contentWidth,
     head: [visualHeaders.map(header => shapeArabic(doc, header))],
-    body: report.rows.map(row => columns.map(column => { const value = column.value(row); return typeof value === "number" ? value.toLocaleString("en-US", { maximumFractionDigits: 3 }) : value; })),
+    body: report.rows.map(row => columns.map(column => { const value = column.value(row); return typeof value === "number" && column.key !== "itemsCount" ? formatQuantity(value) : value; })),
     styles: { font: getArabicPdfFont(doc), fontSize: 8.5, cellPadding: 5, halign: "right", minCellHeight: 24, overflow: "linebreak", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.55},
     headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 8.5, halign: "center" },
     columnStyles: Object.fromEntries(visualHeaders.map((header, index) => [index, { cellWidth: columnWidths[index], minCellWidth: columnWidths[index], halign: header === "اسم الصنف" ? "right" : "center", overflow: header === "اسم الصنف" ? "linebreak" : "visible" }])),

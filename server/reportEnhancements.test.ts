@@ -286,7 +286,7 @@ describe("تحسينات تقارير المخزون", () => {
     expect(movementTableOptions.body?.some(row => row.includes("01-08-2026"))).toBe(true);
     const pdfTotalRow = movementTableOptions.body?.at(-1) ?? [];
     expect(pdfTotalRow).toContain(shapeArabic(pdf, "الإجمالي"));
-    expect(pdfTotalRow).toContain("8.000");
+    expect(pdfTotalRow).toContain("8");
     const rows = buildItemCardMovementRows({ item: { initialStock: 5, unitPrice: 12.5 } as any, additions: [{ date: "2026-08-01", quantity: 4, unitPrice: 12.5 }], disbursements: [{ date: "2026-08-02", quantity: 1, unitPrice: 12.5 }], returns: [{ date: "2026-08-03", quantity: 1, unitPrice: 12.5 }] });
     expect(rows.map(row => row.movement)).toEqual(["رصيد أولي", "إضافة", "صرف", "مرتجع"]);
     expect(rows.map(row => row.runningStock)).toEqual([5, 9, 8, 9]);

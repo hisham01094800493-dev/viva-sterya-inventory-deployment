@@ -10,9 +10,9 @@ import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { ArrowRight, ChevronDown, Download, FileText, Loader2, PackageCheck, Printer, RefreshCcw, Share2, Warehouse, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { formatQuantity } from "@/lib/numberFormat";
 import { toast } from "sonner";
 
-const formatQuantity = (value: unknown) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(Number(value ?? 0));
 const pdfColumnOptions = [
   { key: "code", label: "الكود" },
   { key: "name", label: "اسم الصنف" },

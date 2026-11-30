@@ -20,6 +20,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { buildOutboundReturnRows } from "@/lib/reportMovements";
 import { formatInventoryDate, inventoryDateKey } from "@/lib/inventoryDate";
+import { formatQuantity } from "@/lib/numberFormat";
 import { createReportMailtoUrl, createReportWhatsAppUrl, shareExcelFile, sharePdfFile } from "@/lib/reportSharing";
 import { buildUnlinkedCustomerParties, type UnlinkedPartySummary } from "@/lib/unlinkedCustomerParties";
 import { buildStockVarianceRows, summarizeStockVariance, type StockVarianceRow } from "@/lib/stockVariance";
@@ -102,8 +103,6 @@ type MovementRow = {
   documentImageUrl?: string | null;
 };
 
-const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 });
-const formatQuantity = (value: unknown) => numberFormat.format(Number(value ?? 0));
 const today = () => new Date().toISOString().slice(0, 10);
 const dateOnly = (value: unknown) => formatInventoryDate(value);
 
