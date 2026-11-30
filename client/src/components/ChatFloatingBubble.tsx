@@ -5,14 +5,7 @@ import { trpc } from "@/lib/trpc";
 import { playNotificationTone, unlockNotificationAudio } from "@/lib/notificationAudio";
 
 type Position = { right: number; bottom: number };
-const positionKey = "smart-inventory-chat-bubble-position-v2";
-
-function readSavedPosition(): Position | null {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(positionKey) || "null") as Position | null;
-    return value && Number.isFinite(value.right) && Number.isFinite(value.bottom) ? value : null;
-  } catch { return null; }
-}
+const positionKey = "smart-inventory-chat-bubble-position-v3";
 
 export default function ChatFloatingBubble() {
   const [, setLocation] = useLocation();
@@ -22,7 +15,13 @@ export default function ChatFloatingBubble() {
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; right: number; bottom: number } | null>(null);
   const draggedRef = useRef(false);
-  const [position, setPosition] = useState<Position | null>(() => typeof window === "undefined" ? null : readSavedPosition());
+  const [position, setPosition] = useState<Position | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const value = JSON.parse(window.localStorage.getItem(positionKey) || "null") as Position | null;
+      return value && Number.isFinite(value.right) && Number.isFinite(value.bottom) ? value : null;
+    } catch { return null; }
+  });
   const [isIdle, setIsIdle] = useState(false);
   const [preview, setPreview] = useState<{ title: string; sender: string; text: string } | null>(null);
   const rows = conversations.data ?? [];

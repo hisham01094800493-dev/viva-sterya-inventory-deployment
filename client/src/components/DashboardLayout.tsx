@@ -502,7 +502,9 @@ function FloatingQuickActions({ onNavigate, canCreateItems }: { onNavigate: (pat
 }
 
 function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { items: NavigationItem[]; activePath: string; onNavigate: (path: string) => void; darkMode: boolean }) {
-  const positionKey = "smart-inventory-mobile-shortcuts-position-v2";
+  const positionKey = "smart-inventory-mobile-shortcuts-position-v3";
+  // The legacy smart-inventory-mobile-shortcuts-position key is intentionally ignored
+  // so stale coordinates cannot move the initial launcher away from bottom center.
   const [expanded, setExpanded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const expandedRef = useRef(false);
@@ -595,11 +597,11 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  // Keep the default launcher centered at the bottom on phones. Once the user drags it,
-  // the saved absolute position still takes over so the existing gesture remains intact.
+  // Use a coordinate-free default so old device state can never move the launcher away
+  // from the bottom center. A drag temporarily switches it to viewport coordinates.
   const navStyle = position
     ? { left: `${position.x}px`, top: `${position.y}px` }
-    : { left: "50%", bottom: "calc(1rem + env(safe-area-inset-bottom))", transform: "translateX(-50%)" };
+    : { left: "calc(50% - 2rem)", bottom: "calc(1rem + env(safe-area-inset-bottom))" };
   // Fan the shortcuts into a quarter circle toward the safe area (up and left).
   const radialSlots = [
     { x: -94, y: 0 },
