@@ -4,6 +4,7 @@ import {
   resolveItemCardCurrentStock,
   resolveItemListCurrentStocks,
 } from "./db";
+import { resolveItemListMovementTotals } from "./itemListMovementTotals";
 
 describe("رصيد كارت الصنف", () => {
   it("يعرض رصيد مخزن مقداره واحد بدل الرصيد التجميعي القديم اثنين بعد إضافة واحدة", () => {
@@ -41,6 +42,25 @@ describe("رصيد كارت الصنف", () => {
     );
 
     expect(item?.currentStock).toBe("1.000");
+  });
+
+  it("يعرض وارد كل صنف من سطره في الإذن لا من إجمالي الإذن", () => {
+    const items = [
+      { id: 180001, code: "180001", projectId: 7, incomingStock: "2.000", outgoingStock: "0.000" },
+      { id: 180002, code: "180002", projectId: 7, incomingStock: "2.000", outgoingStock: "0.000" },
+    ];
+    const additions = [
+      { projectId: 7, itemCode: "180001", quantity: "1.000" },
+      { projectId: 7, itemCode: "180002", quantity: "1.000" },
+      { projectId: 8, itemCode: "180001", quantity: "9.000" },
+    ];
+
+    const totals = resolveItemListMovementTotals(items, additions, [
+      { projectId: 7, itemCode: "180001", quantity: "0.250" },
+    ]);
+
+    expect(totals.map(item => item.incomingStock)).toEqual(["1.000", "1.000"]);
+    expect(totals.map(item => item.outgoingStock)).toEqual(["0.250", "0.000"]);
   });
 
   it("يحافظ على رصيد مخزن صريح صفرًا، ويستخدم الحقل القديم فقط عند غياب سجلات المخازن", () => {

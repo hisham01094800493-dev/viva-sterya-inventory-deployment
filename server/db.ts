@@ -62,6 +62,7 @@ import {
 import { ENV } from "./_core/env";
 import { storageGetSignedUrl, storagePut } from "./storage";
 import { sendConfiguredEmail } from "./email";
+import { resolveItemListMovementTotals } from "./itemListMovementTotals";
 import {
   DEFAULT_QUICK_ACTIONS,
   normalizeQuickActions,
@@ -1597,18 +1598,70 @@ export async function listItemsPaged(
     db.select({ total: count() }).from(items).where(whereClause),
   ]);
   const total = Number(totalRows[0]?.total ?? 0);
-  const warehouseBalanceRows = rows.length
-    ? await db
-        .select({
-          itemId: itemWarehouseBalances.itemId,
-          warehouseId: itemWarehouseBalances.warehouseId,
-          currentStock: itemWarehouseBalances.currentStock,
-        })
-        .from(itemWarehouseBalances)
-        .where(inArray(itemWarehouseBalances.itemId, rows.map(item => item.id)))
-    : [];
-  const resolvedItems = resolveItemListCurrentStocks(
+  const itemCodes = rows.map(item => item.code);
+  const [warehouseBalanceRows, additionRows, disbursementRows] = await Promise.all([
+    rows.length
+      ? db
+          .select({
+            itemId: itemWarehouseBalances.itemId,
+            warehouseId: itemWarehouseBalances.warehouseId,
+            currentStock: itemWarehouseBalances.currentStock,
+          })
+          .from(itemWarehouseBalances)
+          .where(inArray(itemWarehouseBalances.itemId, rows.map(item => item.id)))
+      : Promise.resolve([]),
+    rows.length
+      ? db
+          .select({
+            projectId: additions.projectId,
+            itemCode: additions.itemCode,
+            quantity: additions.quantity,
+          })
+          .from(additions)
+          .where(
+            and(
+              inArray(additions.itemCode, itemCodes),
+              allowedWarehouseIds.length
+                ? inArray(additions.warehouseId, allowedWarehouseIds)
+                : undefined,
+              projectId != null ? eq(additions.projectId, projectId) : undefined
+            )
+          )
+      : Promise.resolve([]),
+    rows.length
+      ? db
+          .select({
+            projectId: disbursements.projectId,
+            itemCode: disbursements.itemCode,
+            quantity: disbursements.quantity,
+            eznNum: disbursements.eznNum,
+            disburseType: disbursements.disburseType,
+            notes: disbursements.notes,
+          })
+          .from(disbursements)
+          .where(
+            and(
+              inArray(disbursements.itemCode, itemCodes),
+              allowedWarehouseIds.length
+                ? inArray(disbursements.warehouseId, allowedWarehouseIds)
+                : undefined,
+              projectId != null ? eq(disbursements.projectId, projectId) : undefined
+            )
+          )
+      : Promise.resolve([]),
+  ]);
+  const normalDisbursements = disbursementRows.filter(
+    row =>
+      !isAccountOnlyDisbursement(row) &&
+      !isReturnDisbursement(row)
+  );
+  const itemsWithMovementTotals = resolveItemListMovementTotals(
     rows,
+    additionRows,
+    normalDisbursements
+  );
+  const resolvedItems = resolveItemListCurrentStocks(
+    itemsWithMovementTotals,
     warehouseBalanceRows,
     allowedWarehouseIds
   );
