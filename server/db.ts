@@ -1597,8 +1597,23 @@ export async function listItemsPaged(
     db.select({ total: count() }).from(items).where(whereClause),
   ]);
   const total = Number(totalRows[0]?.total ?? 0);
+  const warehouseBalanceRows = rows.length
+    ? await db
+        .select({
+          itemId: itemWarehouseBalances.itemId,
+          warehouseId: itemWarehouseBalances.warehouseId,
+          currentStock: itemWarehouseBalances.currentStock,
+        })
+        .from(itemWarehouseBalances)
+        .where(inArray(itemWarehouseBalances.itemId, rows.map(item => item.id)))
+    : [];
+  const resolvedItems = resolveItemListCurrentStocks(
+    rows,
+    warehouseBalanceRows,
+    allowedWarehouseIds
+  );
   return {
-    items: rows,
+    items: resolvedItems,
     total,
     page,
     pageSize,
@@ -8384,4 +8399,32 @@ export async function getUserAbsenceTotals(userId?: number) {
     },
     {} as Record<number, number>
   );
+}
+
+export function resolveItemListCurrentStocks<
+  T extends { id: number; currentStock: string | number | null | undefined }
+>(
+  itemRows: T[],
+  warehouseBalanceRows: Array<{
+    itemId: number;
+    warehouseId: number;
+    currentStock: string | number | null | undefined;
+  }>,
+  allowedWarehouseIds: number[] = []
+) {
+  const balancesByItemId = new Map<number, typeof warehouseBalanceRows>();
+  for (const balance of warehouseBalanceRows) {
+    const balances = balancesByItemId.get(balance.itemId) ?? [];
+    balances.push(balance);
+    balancesByItemId.set(balance.itemId, balances);
+  }
+
+  return itemRows.map(item => ({
+    ...item,
+    currentStock: resolveItemCardCurrentStock(
+      item.currentStock,
+      balancesByItemId.get(item.id) ?? [],
+      allowedWarehouseIds
+    ),
+  }));
 }

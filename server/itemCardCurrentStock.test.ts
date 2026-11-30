@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildItemCardMovementRows } from "../client/src/lib/inventoryExportFiles";
-import { resolveItemCardCurrentStock } from "./db";
+import {
+  resolveItemCardCurrentStock,
+  resolveItemListCurrentStocks,
+} from "./db";
 
 describe("رصيد كارت الصنف", () => {
   it("يعرض رصيد مخزن مقداره واحد بدل الرصيد التجميعي القديم اثنين بعد إضافة واحدة", () => {
@@ -29,6 +32,15 @@ describe("رصيد كارت الصنف", () => {
     expect(resolveItemCardCurrentStock("9.000", balances)).toBe("4.000");
     expect(resolveItemCardCurrentStock("9.000", balances, [7])).toBe("1.250");
     expect(resolveItemCardCurrentStock("9.000", balances, [9])).toBe("0.000");
+  });
+
+  it("يعرض بطاقة القائمة رصيد المخزن 1 بدل الإجمالي القديم 2", () => {
+    const [item] = resolveItemListCurrentStocks(
+      [{ id: 180001, name: "لوحة كهرباء", currentStock: "2.000" }],
+      [{ itemId: 180001, warehouseId: 7, currentStock: "1.000" }]
+    );
+
+    expect(item?.currentStock).toBe("1.000");
   });
 
   it("يحافظ على رصيد مخزن صريح صفرًا، ويستخدم الحقل القديم فقط عند غياب سجلات المخازن", () => {
