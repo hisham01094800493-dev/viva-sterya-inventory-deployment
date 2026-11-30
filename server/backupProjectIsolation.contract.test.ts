@@ -62,6 +62,20 @@ describe("تغطية النسخ الاحتياطي لعزل المشاريع (ا
     expect(verificationBlock).toContain("reportSchedulerRuns,");
   });
 
+  it("يفرغ بيانات migrations المزروعة قبل إدخال النسخة في قاعدة الاختبار", () => {
+    const createBlock = dbSource.slice(
+      dbSource.indexOf("async function createIsolatedRestoreDatabase("),
+      dbSource.indexOf("async function applyRestoreMigrations(")
+    );
+    expect(createBlock).toContain("await applyRestoreMigrations(pool);");
+    expect(createBlock).toContain("await clearIsolatedRestoreTables(pool);");
+    expect(dbSource).toContain("Some migrations seed the default project/building");
+    expect(dbSource).toContain("[...RESTORABLE_BACKUP_TABLES].reverse()");
+    expect(dbSource).toContain(
+      "DELETE FROM ${safeDatabaseIdentifier(BACKUP_SQL_TABLE_NAMES[tableName])}"
+    );
+  });
+
   it("يحافظ على صلاحيات المشاريع الممنوحة عند التطبيع والاستعادة", () => {
     const normalized = normalizeBackupRow("userPermissions", {
       id: 7,

@@ -6682,6 +6682,7 @@ async function createIsolatedRestoreDatabase(databaseName: string) {
     });
     try {
       await applyRestoreMigrations(pool);
+      await clearIsolatedRestoreTables(pool);
     } catch (error: any) {
       await pool.end();
       throw new InventoryError(
@@ -6709,6 +6710,7 @@ async function createIsolatedRestoreDatabase(databaseName: string) {
   });
   try {
     await applyRestoreMigrations(pool);
+    await clearIsolatedRestoreTables(pool);
   } catch (error) {
     await pool.end();
     const cleanup = await mysql.createConnection({
@@ -6723,6 +6725,20 @@ async function createIsolatedRestoreDatabase(databaseName: string) {
     throw error;
   }
   return { db: drizzle(pool) as any, pool, managedDatabase: true };
+}
+
+/**
+ * Some migrations seed the default project/building (and historical rows).
+ * The isolated restore uses insertOnly, so remove those migration fixtures
+ * before loading the snapshot. This function is only called on the freshly
+ * recreated isolated database, never on the production connection.
+ */
+async function clearIsolatedRestoreTables(pool: mysql.Pool) {
+  for (const tableName of [...RESTORABLE_BACKUP_TABLES].reverse()) {
+    await pool.query(
+      `DELETE FROM ${safeDatabaseIdentifier(BACKUP_SQL_TABLE_NAMES[tableName])}`
+    );
+  }
 }
 
 async function applyRestoreMigrations(pool: mysql.Pool) {
