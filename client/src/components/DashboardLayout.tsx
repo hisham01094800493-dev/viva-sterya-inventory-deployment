@@ -517,9 +517,9 @@ function MobileBottomNavigation({ items, activePath, onNavigate }: { items: Navi
     setExpanded(false);
     if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
   };
-  return <nav className="quick-actions-mobile-launcher fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[9999] mx-auto flex h-16 max-w-md items-center justify-center rounded-2xl border border-[#b9d4d9]/80 bg-white/95 px-3 shadow-[0_10px_30px_rgba(13,79,98,0.18)] backdrop-blur-xl lg:hidden dark:border-cyan-900/70 dark:bg-slate-950/95" dir="rtl" aria-label="شريط الأدوات السفلي">
+  return <nav className="quick-actions-mobile-launcher pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[9999] mx-auto flex h-16 max-w-md items-center justify-center rounded-2xl border border-transparent bg-transparent px-3 shadow-none lg:hidden" dir="rtl" aria-label="شريط الأدوات السفلي">
     {expanded && <button type="button" tabIndex={-1} aria-label="إغلاق الاختصارات" onClick={closePanel} className="fixed inset-0 -z-10 cursor-default bg-slate-950/10" />}
-    <div className={`absolute bottom-full left-1/2 mb-3 w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[#b9d4d9]/80 bg-white/95 p-3 shadow-[0_18px_45px_rgba(13,79,98,0.2)] backdrop-blur-xl transition-[opacity,transform] duration-200 ${expanded ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"} dark:border-cyan-900/70 dark:bg-slate-950/95`}>
+    <div className={`pointer-events-auto absolute bottom-full left-1/2 mb-3 w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[#b9d4d9]/80 bg-white/95 p-3 shadow-[0_18px_45px_rgba(13,79,98,0.2)] backdrop-blur-xl transition-[opacity,transform] duration-200 ${expanded ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"} dark:border-cyan-900/70 dark:bg-slate-950/95`}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {items.slice(0, 6).map(item => {
           const Icon = item.icon;
@@ -528,7 +528,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate }: { items: Navi
         })}
       </div>
     </div>
-    <button type="button" onClick={() => expanded ? closePanel() : revealBriefly()} aria-label={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"} aria-expanded={expanded} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-white/80 bg-gradient-to-br from-[#18c4b2] via-[#087f85] to-[#0d4f62] text-white shadow-[0_8px_22px_rgba(8,127,133,0.32)] transition-transform duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#36d6c3]/50 motion-reduce:transition-none" title={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"}>
+    <button type="button" onClick={() => expanded ? closePanel() : revealBriefly()} aria-label={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"} aria-expanded={expanded} className="pointer-events-auto flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-white/80 bg-gradient-to-br from-[#18c4b2] via-[#087f85] to-[#0d4f62] text-white shadow-[0_8px_22px_rgba(8,127,133,0.32)] transition-transform duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#36d6c3]/50 motion-reduce:transition-none" title={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"}>
       <span className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/15 transition-transform duration-200 ${expanded ? "rotate-45" : ""}`}>{expanded ? <X className="h-5 w-5" /> : <Command className="h-5 w-5" />}</span>
     </button>
   </nav>;
