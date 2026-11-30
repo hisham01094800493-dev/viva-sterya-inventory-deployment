@@ -594,7 +594,11 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
-  const navStyle = position ? { left: `${position.x}px`, top: `${position.y}px` } : { right: "0.75rem", bottom: "calc(1rem + env(safe-area-inset-bottom))" };
+  // Keep the default launcher centered at the bottom on phones. Once the user drags it,
+  // the saved absolute position still takes over so the existing gesture remains intact.
+  const navStyle = position
+    ? { left: `${position.x}px`, top: `${position.y}px` }
+    : { left: "50%", bottom: "calc(1rem + env(safe-area-inset-bottom))", transform: "translateX(-50%)" };
   // Fan the shortcuts into a quarter circle toward the safe area (up and left).
   const radialSlots = [
     { x: -94, y: 0 },
