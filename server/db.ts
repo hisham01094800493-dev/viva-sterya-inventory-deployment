@@ -1334,6 +1334,26 @@ type CompanyInventoryAuditSourceRow = {
   itemOutgoingStock?: string | null;
 };
 
+export function resolveItemCardCurrentStock(
+  storedCurrentStock: string | number | null | undefined,
+  warehouseBalances: Array<{
+    warehouseId: number;
+    currentStock: string | number | null | undefined;
+  }>,
+  allowedWarehouseIds: number[] = []
+): string | number {
+  if (!warehouseBalances.length) return storedCurrentStock ?? "0.000";
+  const allowedIds = allowedWarehouseIds.length
+    ? new Set(allowedWarehouseIds)
+    : null;
+  const totalScaledStock = warehouseBalances.reduce((total, balance) => {
+    if (allowedIds && !allowedIds.has(balance.warehouseId)) return total;
+    const stock = Number(balance.currentStock ?? 0);
+    return total + (Number.isFinite(stock) ? Math.round(stock * 1000) : 0);
+  }, 0);
+  return (totalScaledStock / 1000).toFixed(3);
+}
+
 export function buildCompanyInventoryAuditReport(
   warehouseRows: CompanyInventoryAuditWarehouse[],
   sourceRows: CompanyInventoryAuditSourceRow[]
@@ -1383,15 +1403,26 @@ export function buildCompanyInventoryAuditReport(
       })),
       totalCurrentStock: 0,
     };
+    const hasDetailedBalanceRecords = itemRows.some(
+      (source: CompanyInventoryAuditSourceRow) => source.warehouseId !== null
+    );
     const hasNonZeroDetailedBalance = itemRows.some(
       (source: CompanyInventoryAuditSourceRow) =>
         source.warehouseId !== null && Number(source.currentStock ?? 0) !== 0
     );
-    const balancesToApply = hasNonZeroDetailedBalance
+    const hasRecordedStockMovement = itemRows.some(
+      (source: CompanyInventoryAuditSourceRow) =>
+        Number(source.itemIncomingStock ?? 0) !== 0 ||
+        Number(source.itemOutgoingStock ?? 0) !== 0
+    );
+    const useDetailedBalances =
+      hasDetailedBalanceRecords &&
+      (hasNonZeroDetailedBalance || hasRecordedStockMovement);
+    const balancesToApply = useDetailedBalances
       ? itemRows.filter((source: CompanyInventoryAuditSourceRow) => source.warehouseId !== null)
       : [row];
     for (const source of balancesToApply) {
-      const effectiveWarehouseId = hasNonZeroDetailedBalance
+      const effectiveWarehouseId = useDetailedBalances
         ? source.warehouseId ?? source.itemWarehouseId ?? null
         : source.itemWarehouseId ?? source.warehouseId ?? defaultWarehouseId;
       const initialOnlyStock =
@@ -1401,8 +1432,8 @@ export function buildCompanyInventoryAuditReport(
         Number(source.itemOutgoingStock ?? 0) === 0
           ? source.itemInitialStock
           : source.itemCurrentStock;
-      const effectiveCurrentStock = hasNonZeroDetailedBalance
-        ? source.currentStock ?? source.itemCurrentStock ?? "0"
+      const effectiveCurrentStock = useDetailedBalances
+        ? source.currentStock ?? "0"
         : initialOnlyStock ?? source.currentStock ?? "0";
       if (effectiveWarehouseId === null) continue;
       const balance = current.warehouseBalances.find(item => item.warehouseId === effectiveWarehouseId);
@@ -1693,7 +1724,7 @@ export async function getItemCard(
       : undefined,
     projectId != null ? eq(transfers.projectId, projectId) : undefined
   );
-  const [additionRows, disbursementRows, transferRows] = await Promise.all([
+  const [additionRows, disbursementRows, transferRows, balanceRows] = await Promise.all([
     db
       .select()
       .from(additions)
@@ -1709,6 +1740,13 @@ export async function getItemCard(
       .from(transfers)
       .where(transferWhere)
       .orderBy(desc(transfers.id)),
+    db
+      .select({
+        warehouseId: itemWarehouseBalances.warehouseId,
+        currentStock: itemWarehouseBalances.currentStock,
+      })
+      .from(itemWarehouseBalances)
+      .where(eq(itemWarehouseBalances.itemId, item.id)),
   ]);
   const legacyReturnDisbursements = disbursementRows.filter(row => !isAccountOnlyDisbursement(row) && isReturnDisbursement(row));
   const normalDisbursements = disbursementRows.filter(row => !isAccountOnlyDisbursement(row) && !isReturnDisbursement(row));
@@ -1756,7 +1794,14 @@ export async function getItemCard(
     })),
   ];
   return {
-    item,
+    item: {
+      ...item,
+      currentStock: resolveItemCardCurrentStock(
+        item.currentStock,
+        balanceRows,
+        allowedWarehouseIds
+      ),
+    },
     additions: enrichedAdditions,
     // لا نعرض إذن المرتجع القديم مرة ثانية كصرف.
     disbursements: enrichedDisbursements,

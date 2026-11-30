@@ -17,12 +17,21 @@ describe("تقرير الجرد الشامل", () => {
     expect(report.rows[1]).toMatchObject({ code: "10002", totalCurrentStock: 0 });
   });
 
-  it("يعرض رصيد الأصناف القديمة المرتبط بالمخزن الأساسي عند غياب سجل الرصيد التفصيلي", () => {
+  it("يعرض رصيد الصنف القديم عند غياب أي سجل رصيد تفصيلي", () => {
     const report = buildCompanyInventoryAuditReport(
       [{ id: 1, slot: 1, name: "الرئيسي" }],
-      [{ itemId: 12, code: "10012", name: "صنف قديم", category: null, unit: "قطعة", reorderLevel: "0", warehouseId: 1, currentStock: "8.250" }],
+      [{ itemId: 12, code: "10012", name: "صنف قديم", category: null, unit: "قطعة", reorderLevel: "0", warehouseId: null, currentStock: null, itemWarehouseId: 1, itemCurrentStock: "8.250", itemInitialStock: "0.000", itemIncomingStock: "0.000", itemOutgoingStock: "0.000" }],
     );
     expect(report.rows[0]).toMatchObject({ code: "10012", totalCurrentStock: 8.25 });
     expect(report.rows[0]?.warehouseBalances[0]?.currentStock).toBe(8.25);
+  });
+
+  it("يحافظ على الرصيد التفصيلي الصريح صفرًا ولا يستبدله برصيد الصنف التجميعي", () => {
+    const report = buildCompanyInventoryAuditReport(
+      [{ id: 1, slot: 1, name: "الرئيسي" }],
+      [{ itemId: 13, code: "10013", name: "صنف نفد", category: null, unit: "قطعة", reorderLevel: "0", warehouseId: 1, currentStock: "0.000", itemWarehouseId: 1, itemCurrentStock: "2.000", itemInitialStock: "0.000", itemIncomingStock: "1.000", itemOutgoingStock: "0.000" }],
+    );
+    expect(report.rows[0]).toMatchObject({ code: "10013", totalCurrentStock: 0 });
+    expect(report.rows[0]?.warehouseBalances[0]?.currentStock).toBe(0);
   });
 });

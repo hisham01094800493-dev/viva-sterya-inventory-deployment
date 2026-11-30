@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { buildItemCardMovementRows } from "../client/src/lib/inventoryExportFiles";
+import { resolveItemCardCurrentStock } from "./db";
+
+describe("رصيد كارت الصنف", () => {
+  it("يعرض رصيد مخزن مقداره واحد بدل الرصيد التجميعي القديم اثنين بعد إضافة واحدة", () => {
+    const currentStock = resolveItemCardCurrentStock("2.000", [
+      { warehouseId: 7, currentStock: "1.000" },
+    ]);
+    const card = {
+      item: { initialStock: "0.000", currentStock, unitPrice: "0.00" },
+      additions: [{ date: "2026-11-24", quantity: "1.000" }],
+      disbursements: [],
+      returns: [],
+    } as any;
+
+    expect(currentStock).toBe("1.000");
+    expect(buildItemCardMovementRows(card).map(row => row.runningStock)).toEqual([
+      0, 1,
+    ]);
+  });
+
+  it("يجمع أرصدة المخازن المسموح بها فقط", () => {
+    const balances = [
+      { warehouseId: 7, currentStock: "1.250" },
+      { warehouseId: 8, currentStock: "2.750" },
+    ];
+
+    expect(resolveItemCardCurrentStock("9.000", balances)).toBe("4.000");
+    expect(resolveItemCardCurrentStock("9.000", balances, [7])).toBe("1.250");
+    expect(resolveItemCardCurrentStock("9.000", balances, [9])).toBe("0.000");
+  });
+
+  it("يحافظ على رصيد مخزن صريح صفرًا، ويستخدم الحقل القديم فقط عند غياب سجلات المخازن", () => {
+    expect(
+      resolveItemCardCurrentStock("2.000", [
+        { warehouseId: 7, currentStock: "0.000" },
+      ])
+    ).toBe("0.000");
+    expect(resolveItemCardCurrentStock("2.000", [])).toBe("2.000");
+  });
+});
