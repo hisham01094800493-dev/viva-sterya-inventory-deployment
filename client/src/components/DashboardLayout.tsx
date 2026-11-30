@@ -501,131 +501,35 @@ function FloatingQuickActions({ onNavigate, canCreateItems }: { onNavigate: (pat
   return <div className={`quick-actions-launcher hidden lg:flex fixed z-[55] flex-col items-start gap-2 touch-none transition-[left,top,transform,opacity] duration-300 motion-reduce:transition-none ${position && !isDragging ? "quick-actions-settling" : ""} ${mobileDockClass} ${compactMode ? "w-14" : "w-auto"} opacity-100 ${(position && (open || compactMode)) || edgeMode ? "" : "bottom-24 right-4 lg:bottom-6 lg:right-6"}`} style={style} aria-label="إجراءات سريعة" onPointerEnter={() => { if (!compactMode) wakeIdle(); }} onFocus={() => { if (!compactMode) wakeIdle(); }}><div className={`flex flex-col items-start gap-2 overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none ${actionsMounted ? "max-h-56 opacity-100" : "max-h-0 opacity-0"} ${!open ? "pointer-events-none" : ""}`}>{actions.map(({ path, label, hint, icon: Icon, className }, index) => <button key={path} type="button" style={{ transitionDelay: open ? `${index * 45}ms` : `${(actions.length - index - 1) * 45}ms` }} onClick={() => { if (suppressClickRef.current) return; onNavigate(path); setOpen(false); }} title={`${label} — ${hint}`} aria-label={`${label}. ${hint}`} className={`quick-action-item inline-flex min-w-[10.5rem] items-center gap-2.5 rounded-2xl px-3 py-2.5 text-right text-xs font-black text-white transition-all duration-200 ease-out motion-reduce:transition-none motion-reduce:transform-none ${open ? "translate-x-0 opacity-100" : `${actionHiddenTransform} opacity-0`} hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${className}`}><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 ring-1 ring-white/25"><Icon className="h-[18px] w-[18px]" /></span><span className="min-w-0 flex-1 truncate">{label}</span></button>)}</div><button type="button" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onClick={() => { if (suppressClickRef.current) return; const opening = !open; setForceCompact(!opening); setOpenedFromEdge(opening ? (!position && (compactMode || openedFromEdge)) : false); if (!opening) { setCompactEdge("right"); } setIsIdle(false); setOpen(opening); }} title={open ? "إغلاق الإجراءات السريعة" : "فتح الإجراءات السريعة"} aria-label={open ? "إغلاق الإجراءات السريعة" : "فتح الإجراءات السريعة"} aria-expanded={open} className={`quick-actions-fab inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#0d4f62] p-0 text-xs font-black text-white shadow-[0_14px_30px_rgba(13,79,98,0.28)] transition-all duration-200 ease-out transition-shadow hover:-translate-y-0.5 hover:bg-[#0a4150] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0d4f62] focus-visible:ring-offset-2 ${compactMode ? `${compactColorClass} ${compactGlowClass}` : ""}`}><span className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/15 transition-transform duration-200 ${open ? "rotate-45" : ""}`}><Command className="h-5 w-5" strokeWidth={2.5} /></span>{!compactMode && <span className="mr-2">إجراءات سريعة</span>}</button></div>;
 }
 
-function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { items: NavigationItem[]; activePath: string; onNavigate: (path: string) => void; darkMode: boolean }) {
-  const positionKey = "smart-inventory-mobile-shortcuts-position-v3";
-  // The legacy smart-inventory-mobile-shortcuts-position key is intentionally ignored
-  // so stale coordinates cannot move the initial launcher away from bottom center.
+function MobileBottomNavigation({ items, activePath, onNavigate }: { items: NavigationItem[]; activePath: string; onNavigate: (path: string) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const expandedRef = useRef(false);
   const collapseTimerRef = useRef<number | null>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(positionKey) || "null");
-      return saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
-        ? clampQuickActionsPosition(saved, { width: window.innerWidth, height: window.innerHeight }, 56)
-        : null;
-    } catch {
-      return null;
-    }
-  });
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
-  const suppressClickRef = useRef(false);
   const revealBriefly = useCallback(() => {
     expandedRef.current = true;
     setExpanded(true);
     if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
-    collapseTimerRef.current = window.setTimeout(() => {
-      expandedRef.current = false;
-      setExpanded(false);
-    }, 3200);
+    collapseTimerRef.current = window.setTimeout(() => { expandedRef.current = false; setExpanded(false); }, 3200);
   }, []);
-
-  useEffect(() => {
-    return () => {
-      if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    const keepVisible = () => setPosition(current => {
-      if (!current) return current;
-      const next = clampQuickActionsPosition(current, { width: window.innerWidth, height: window.innerHeight }, 56);
-      if (next.x !== current.x || next.y !== current.y) window.localStorage.setItem(positionKey, JSON.stringify(next));
-      return next;
-    });
-    window.addEventListener("resize", keepVisible);
-    window.addEventListener("orientationchange", keepVisible);
-    return () => {
-      window.removeEventListener("resize", keepVisible);
-      window.removeEventListener("orientationchange", keepVisible);
-    };
-  }, []);
-
-  const toggleExpanded = () => {
-    if (expanded) {
-      expandedRef.current = false;
-      setExpanded(false);
-      if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
-    } else revealBriefly();
-  };
-
-  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setIsDragging(true);
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, originX: rect.left, originY: rect.top, moved: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    drag.moved = true;
-    suppressClickRef.current = true;
-    event.preventDefault();
+  useEffect(() => () => { if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current); }, []);
+  const closePanel = () => {
     expandedRef.current = false;
     setExpanded(false);
     if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
-    const next = clampQuickActionsPosition({ x: drag.originX + dx, y: drag.originY + dy }, { width: window.innerWidth, height: window.innerHeight }, 56);
-    setPosition(next);
   };
-  const handlePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    setIsDragging(false);
-    if (drag.moved) {
-      const rect = event.currentTarget.getBoundingClientRect();
-      const next = clampQuickActionsPosition({ x: rect.left, y: rect.top }, { width: window.innerWidth, height: window.innerHeight }, 56);
-      setPosition(next);
-      window.localStorage.setItem(positionKey, JSON.stringify(next));
-      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
-    } else suppressClickRef.current = false;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-  };
-
-  // Use a coordinate-free default so old device state can never move the launcher away
-  // from the bottom center. A drag temporarily switches it to viewport coordinates.
-  const navStyle = position
-    ? { left: `${position.x}px`, top: `${position.y}px` }
-    : { left: "calc(50% - 2rem)", bottom: "calc(1rem + env(safe-area-inset-bottom))" };
-  // Fan the shortcuts into a quarter circle toward the safe area (up and left).
-  const radialSlots = [
-    { x: -94, y: 0 },
-    { x: -88, y: -48 },
-    { x: -64, y: -86 },
-    { x: -34, y: -112 },
-    { x: 0, y: -124 },
-    { x: -108, y: -104 },
-  ];
-  return <nav className="quick-actions-mobile-launcher fixed z-[9999] h-16 w-16 pointer-events-auto touch-none" dir="rtl" aria-label="مركز الاختصارات الرئيسي" style={{ ...navStyle, zIndex: 9999 }}>
-    <div className="pointer-events-none absolute inset-0 overflow-visible">
-      {items.slice(0, 6).map((item, index) => {
-        const Icon = item.icon;
-        const slot = radialSlots[index] ?? radialSlots[radialSlots.length - 1];
-        const active = isNavigationPathActive(item.path, activePath);
-        return <button key={item.path} type="button" onClick={() => { expandedRef.current = false; setExpanded(false); if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileLabel ?? item.label} className={`pointer-events-auto absolute right-1/2 top-1/2 flex h-12 min-w-12 -translate-y-1/2 translate-x-1/2 items-center justify-center rounded-full border text-white shadow-lg transition-[transform,opacity] duration-300 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] motion-reduce:transition-none ${active ? "border-[#c7fff7] bg-[#087f85] ring-2 ring-[#36d6c3]/40" : darkMode ? "border-white/20 bg-[#173a46]" : "border-white/80 bg-[#0d7180]"} ${expanded ? "opacity-100" : "pointer-events-none opacity-0"}`} style={{ transform: expanded ? `translate(calc(50% + ${slot.x}px), calc(-50% + ${slot.y}px)) scale(1)` : "translate(50%, -50%) scale(.35)" }}>
-          <Icon aria-hidden="true" className="h-5 w-5" />
-          <span className="absolute top-full mt-1 whitespace-nowrap rounded-full border border-white/80 bg-white px-1.5 py-0.5 text-[9px] font-black text-[#0d4f62] shadow-sm dark:border-white/10 dark:bg-[#102a35] dark:text-white">{item.mobileLabel ?? item.label}</span>
-          <span className="sr-only">{item.mobileHint ?? item.label}</span>
-        </button>;
-      })}
+  return <nav className="quick-actions-mobile-launcher fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[9999] mx-auto flex h-16 max-w-md items-center justify-center rounded-2xl border border-[#b9d4d9]/80 bg-white/95 px-3 shadow-[0_10px_30px_rgba(13,79,98,0.18)] backdrop-blur-xl lg:hidden dark:border-cyan-900/70 dark:bg-slate-950/95" dir="rtl" aria-label="شريط الأدوات السفلي">
+    {expanded && <button type="button" tabIndex={-1} aria-label="إغلاق الاختصارات" onClick={closePanel} className="fixed inset-0 -z-10 cursor-default bg-slate-950/10" />}
+    <div className={`absolute bottom-full left-1/2 mb-3 w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-[#b9d4d9]/80 bg-white/95 p-3 shadow-[0_18px_45px_rgba(13,79,98,0.2)] backdrop-blur-xl transition-[opacity,transform] duration-200 ${expanded ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-2 opacity-0"} dark:border-cyan-900/70 dark:bg-slate-950/95`}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {items.slice(0, 6).map(item => {
+          const Icon = item.icon;
+          const active = isNavigationPathActive(item.path, activePath);
+          return <button key={item.path} type="button" onClick={() => { closePanel(); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileHint ?? item.label} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-black transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] ${active ? "border-[#36d6c3] bg-[#e8f7f6] text-[#0d4f62] dark:bg-cyan-950/60 dark:text-cyan-100" : "border-[#dce7ee] bg-white text-[#31566a] hover:border-[#8fd1d0] hover:bg-[#f4fafb] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}><Icon aria-hidden="true" className="h-5 w-5" /><span className="truncate">{item.mobileLabel ?? item.label}</span></button>;
+        })}
+      </div>
     </div>
-    <button type="button" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onClick={() => { if (suppressClickRef.current) return; toggleExpanded(); }} aria-label={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"} aria-expanded={expanded} className={`absolute right-0 top-0 flex h-16 w-16 shrink-0 touch-none cursor-grab items-center justify-center rounded-full ${isDragging ? "transition-none" : "transition-transform duration-200"} border-4 border-white/80 bg-gradient-to-br from-[#18c4b2] via-[#087f85] to-[#0d4f62] text-white shadow-[0_10px_28px_rgba(8,127,133,0.38)] active:scale-95 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#36d6c3]/50 motion-reduce:transition-none`} title={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"}>
-      <span className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/15 transition-transform duration-300 ${expanded ? "rotate-45" : ""}`}>{expanded ? <X className="h-6 w-6" /> : <Command className="h-6 w-6" />}</span>
+    <button type="button" onClick={() => expanded ? closePanel() : revealBriefly()} aria-label={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"} aria-expanded={expanded} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-white/80 bg-gradient-to-br from-[#18c4b2] via-[#087f85] to-[#0d4f62] text-white shadow-[0_8px_22px_rgba(8,127,133,0.32)] transition-transform duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#36d6c3]/50 motion-reduce:transition-none" title={expanded ? "إغلاق مركز الاختصارات" : "فتح مركز الاختصارات الرئيسية والأصناف"}>
+      <span className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/15 transition-transform duration-200 ${expanded ? "rotate-45" : ""}`}>{expanded ? <X className="h-5 w-5" /> : <Command className="h-5 w-5" />}</span>
     </button>
   </nav>;
 }
@@ -803,7 +707,7 @@ function DashboardLayoutContent({ children, user }: { children: React.ReactNode;
       {!previewPermissions && chatEnabled && <ChatFloatingBubble />}
       {!previewPermissions && effectivePermissions?.allowedScreens.includes("inventory") && <VoiceStockQuery />}
       {!previewPermissions && !readOnlyRole && <FloatingQuickActions canCreateItems={canCreateItems} onNavigate={(path) => { window.scrollTo({ top: 0, behavior: "auto" }); setLocation(path); }} />}
-      <MobileBottomNavigation items={mobileNavigationItems} activePath={activeMenuItem.path} onNavigate={(path) => { window.scrollTo({ top: 0, behavior: "auto" }); setLocation(path); }} darkMode={darkMode} />
+      <MobileBottomNavigation items={mobileNavigationItems} activePath={activeMenuItem.path} onNavigate={(path) => { window.scrollTo({ top: 0, behavior: "auto" }); setLocation(path); }} />
       <OnboardingTour show={showOnboarding} onComplete={completeOnboarding} />
     </div>
   );

@@ -9,7 +9,7 @@ describe("قائمة الإجراءات السريعة العائمة", () => {
     expect(clampQuickActionsPosition({ x: -40, y: -12 }, { width: 1280, height: 720 })).toEqual({ x: 8, y: 8 });
   });
 
-  it("يحافظ على موضع السحب الحر داخل الشاشة على الهاتف", () => {
+  it("يحافظ على حسابات حدود الموضع داخل الشاشة", () => {
     expect(clampQuickActionsPosition({ x: 42, y: 220 }, { width: 390, height: 844 }, 56)).toEqual({ x: 42, y: 220 });
     expect(clampQuickActionsPosition({ x: 380, y: 900 }, { width: 390, height: 844 }, 56)).toEqual({ x: 326, y: 780 });
   });
@@ -55,9 +55,12 @@ describe("قائمة الإجراءات السريعة العائمة", () => {
     expect(source).toContain('transition-[left,top,transform,opacity]');
   });
 
-  it("يستعيد موضع الاختصار المحفوظ ولا يمسحه عند إعادة فتح التطبيق", () => {
+  it("يعرض شريط أدوات سفلياً ثابتاً ولوحة اختصارات منظمة على الهاتف", () => {
     const source = readFileSync(resolve(process.cwd(), "client/src/components/DashboardLayout.tsx"), "utf8");
-    expect(source).toContain("smart-inventory-mobile-shortcuts-position");
-    expect(source).not.toContain('window.localStorage.removeItem("smart-inventory-mobile-shortcuts-position")');
+    expect(source).toContain("inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))]");
+    expect(source).toContain("max-w-md");
+    expect(source).toContain("lg:hidden");
+    expect(source).toContain("grid grid-cols-2 gap-2");
+    expect(source).not.toContain("smart-inventory-mobile-shortcuts-position");
   });
 });
