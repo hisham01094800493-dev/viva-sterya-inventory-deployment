@@ -506,11 +506,17 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
   const [isDragging, setIsDragging] = useState(false);
   const expandedRef = useRef(false);
   const collapseTimerRef = useRef<number | null>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
-  useEffect(() => {
-    // Reset an old saved position once so the launcher is always visible after an update.
-    window.localStorage.removeItem("smart-inventory-mobile-shortcuts-position");
-  }, []);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("smart-inventory-mobile-shortcuts-position") || "null");
+      return saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)
+        ? clampQuickActionsPosition(saved, { width: window.innerWidth, height: window.innerHeight }, 56)
+        : null;
+    } catch {
+      return null;
+    }
+  });
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
   const revealBriefly = useCallback(() => {
@@ -566,6 +572,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     if (!drag.moved && Math.hypot(dx, dy) < 6) return;
     drag.moved = true;
     suppressClickRef.current = true;
+    event.preventDefault();
     expandedRef.current = false;
     setExpanded(false);
     if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
@@ -579,7 +586,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     setIsDragging(false);
     if (drag.moved) {
       const rect = event.currentTarget.getBoundingClientRect();
-      const next = snapQuickActionsToNearestEdge({ x: rect.left, y: rect.top }, { width: window.innerWidth, height: window.innerHeight }, 56);
+      const next = clampQuickActionsPosition({ x: rect.left, y: rect.top }, { width: window.innerWidth, height: window.innerHeight }, 56);
       setPosition(next);
       window.localStorage.setItem("smart-inventory-mobile-shortcuts-position", JSON.stringify(next));
       window.setTimeout(() => { suppressClickRef.current = false; }, 0);
@@ -597,7 +604,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate, darkMode }: { i
     { x: 0, y: -124 },
     { x: -108, y: -104 },
   ];
-  return <nav className="quick-actions-mobile-launcher fixed z-[9999] h-16 w-16 pointer-events-auto" dir="rtl" aria-label="مركز الاختصارات الرئيسي" style={{ ...navStyle, zIndex: 9999 }}>
+  return <nav className="quick-actions-mobile-launcher fixed z-[9999] h-16 w-16 pointer-events-auto touch-none" dir="rtl" aria-label="مركز الاختصارات الرئيسي" style={{ ...navStyle, zIndex: 9999 }}>
     <div className="pointer-events-none absolute inset-0 overflow-visible">
       {items.slice(0, 6).map((item, index) => {
         const Icon = item.icon;

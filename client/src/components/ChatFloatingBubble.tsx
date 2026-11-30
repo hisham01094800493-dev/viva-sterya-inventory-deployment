@@ -69,8 +69,9 @@ export default function ChatFloatingBubble() {
     event.preventDefault();
     const next = { right: Math.max(8, Math.min(window.innerWidth - 64, dragRef.current.right - dx)), bottom: Math.max(8, Math.min(window.innerHeight - 64, dragRef.current.bottom - dy)) };
     setPosition(next);
+    window.localStorage.setItem(positionKey, JSON.stringify(next));
   };
-  const finishDrag = () => { if (dragRef.current && draggedRef.current && position) window.localStorage.setItem(positionKey, JSON.stringify(position)); dragRef.current = null; };
+  const finishDrag = () => { dragRef.current = null; };
 
   const bubbleStyle = position ? { right: position.right, bottom: position.bottom } : undefined;
   return <>

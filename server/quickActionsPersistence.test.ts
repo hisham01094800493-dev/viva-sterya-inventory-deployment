@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampQuickActionsPosition, snapQuickActionsToNearestEdge } from "../client/src/components/DashboardLayout";
+import { clampQuickActionsPosition } from "../client/src/components/DashboardLayout";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -9,9 +9,9 @@ describe("قائمة الإجراءات السريعة العائمة", () => {
     expect(clampQuickActionsPosition({ x: -40, y: -12 }, { width: 1280, height: 720 })).toEqual({ x: 8, y: 8 });
   });
 
-  it("يعود إلى أسفل الشاشة ويلتصق بالحافة الأفقية الأقرب بعد السحب", () => {
-    expect(snapQuickActionsToNearestEdge({ x: 42, y: 220 }, { width: 390, height: 844 })).toEqual({ x: 8, y: 780, edge: "left" });
-    expect(snapQuickActionsToNearestEdge({ x: 280, y: 220 }, { width: 390, height: 844 })).toEqual({ x: 326, y: 780, edge: "right" });
+  it("يحافظ على موضع السحب الحر داخل الشاشة على الهاتف", () => {
+    expect(clampQuickActionsPosition({ x: 42, y: 220 }, { width: 390, height: 844 }, 56)).toEqual({ x: 42, y: 220 });
+    expect(clampQuickActionsPosition({ x: 380, y: 900 }, { width: 390, height: 844 }, 56)).toEqual({ x: 326, y: 780 });
   });
 
   it("يعرض نصف دائرة ملتصقة بالحافة على الهاتف فقط عند طي الزر", () => {
@@ -53,5 +53,11 @@ describe("قائمة الإجراءات السريعة العائمة", () => {
     const source = readFileSync(resolve(process.cwd(), "client/src/components/DashboardLayout.tsx"), "utf8");
     expect(source).toContain('${compactMode ? "w-14" : "w-auto"} opacity-100');
     expect(source).toContain('transition-[left,top,transform,opacity]');
+  });
+
+  it("يستعيد موضع الاختصار المحفوظ ولا يمسحه عند إعادة فتح التطبيق", () => {
+    const source = readFileSync(resolve(process.cwd(), "client/src/components/DashboardLayout.tsx"), "utf8");
+    expect(source).toContain("smart-inventory-mobile-shortcuts-position");
+    expect(source).not.toContain('window.localStorage.removeItem("smart-inventory-mobile-shortcuts-position")');
   });
 });
