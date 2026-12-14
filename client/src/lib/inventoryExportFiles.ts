@@ -88,7 +88,21 @@ export function formatPdfItemName(value: unknown) {
   const spaced = text
     .replace(/([\u0600-\u06FF])(?=[A-Za-z0-9])/g, "$1 ")
     .replace(/([A-Za-z0-9])(?=[\u0600-\u06FF])/g, "$1 ");
-  return isolatePdfLatinRuns(spaced);
+  // jsPDF's Arabic shaping paints mixed RTL/LTR runs in the opposite token
+  // order. Put the measurement run first in the source string so it appears
+  // after the Arabic description in the PDF. Also normalize entries where
+  // the unit was typed before the dimensions, such as "سم 59.5*59.5".
+  const measurementPattern = /(?:(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*)?\d+(?:[.,]\d+)?\s*[×xX*]\s*\d+(?:[.,]\d+)?(?:\s*(?:سم|م²|م3|م٣|م2|م٢|مم|م))?/gi;
+  const measurements: string[] = [];
+  let measurementMatch: RegExpExecArray | null;
+  while ((measurementMatch = measurementPattern.exec(spaced)) !== null) measurements.push(measurementMatch[0].trim());
+  if (!measurements.length) return isolatePdfLatinRuns(spaced);
+  const description = spaced.replace(measurementPattern, " ").replace(/\s+/g, " ").trim();
+  const suffix = measurements.map(measurement => measurement.replace(/^(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*/, "").trim()).map(measurement => {
+    const unit = measurement.match(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/)?.[1];
+    return unit ? `${measurement.replace(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/, "").trim()} ${unit}` : measurement;
+  }).join(" ");
+  return isolatePdfLatinRuns(`${suffix} ${description}`.trim());
 }
 
 export function shapeArabic(doc: jsPDF, value: string) {
