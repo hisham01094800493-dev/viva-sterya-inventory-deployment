@@ -98,9 +98,13 @@ export function formatPdfItemName(value: unknown) {
   while ((measurementMatch = measurementPattern.exec(spaced)) !== null) measurements.push(measurementMatch[0].trim());
   if (!measurements.length) return isolatePdfLatinRuns(spaced);
   const description = spaced.replace(measurementPattern, " ").replace(/\s+/g, " ").trim();
-  const suffix = measurements.map(measurement => measurement.replace(/^(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*/, "").trim()).map(measurement => {
-    const unit = measurement.match(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/)?.[1];
-    return unit ? `${measurement.replace(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/, "").trim()} ${unit}` : measurement;
+  const suffix = measurements.map(measurement => {
+    const leadingUnit = measurement.match(/^(سم|م²|م3|م٣|م2|م٢|مم|م)\s*/)?.[1];
+    const dimension = measurement.replace(/^(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*/, "").replace(/\s+(?:سم|م²|م3|م٣|م2|م٢|مم|م)$/, "").trim();
+    const trailingUnit = measurement.match(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/)?.[1];
+    // Keep the unit before the dimension in the source string; jsPDF's RTL
+    // painting then places it after the dimension visually.
+    return `${leadingUnit ?? trailingUnit ?? ""}${leadingUnit || trailingUnit ? " " : ""}${dimension}`.trim();
   }).join(" ");
   return isolatePdfLatinRuns(`${suffix} ${description}`.trim());
 }
