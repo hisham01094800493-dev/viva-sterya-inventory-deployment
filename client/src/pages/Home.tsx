@@ -40,6 +40,9 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { projectLabel } from "@/lib/projectSelection";
+import { buildCompanyInventoryAuditPdf, type CompanyInventoryAuditPdfData } from "@/lib/inventoryExportFiles";
+import { savePdfFile } from "@/lib/inventoryExportRuntime";
+import { toast } from "sonner";
 
 const ItemCardPreviewDialog = lazy(() => import("@/pages/InventoryPages").then(module => ({ default: module.ItemCardPreviewDialog })));
 
@@ -326,6 +329,7 @@ export default function Home() {
   const healthPercent = totalItems ? Math.max(0, Math.round(((totalItems - lowStockCount) / totalItems) * 100)) : 0;
   const [movementRange, setMovementRange] = useState<7 | 30 | 90>(30);
   const [timelineWarehouseId, setTimelineWarehouseId] = useState<number | "all">("all");
+  const [pdfExportingWarehouseId, setPdfExportingWarehouseId] = useState<number | null>(null);
   const [warehouseCardsExpanded, setWarehouseCardsExpanded] = useState(false);
   const [workCenterView, setWorkCenterView] = useState<"summary" | "movement" | "stagnant" | "operations">("summary");
   useEffect(() => {
@@ -345,10 +349,45 @@ export default function Home() {
   const analytics = summary.data?.analytics;
   const timelineAnalyticsInput = useMemo(() => ({ warehouseId: timelineWarehouseId === "all" ? null : timelineWarehouseId }), [timelineWarehouseId]);
   const timelineAnalytics = trpc.dashboard.movementAnalytics.useQuery(timelineAnalyticsInput, { ...dashboardQueryOptions, enabled: projectDataEnabled });
+  const timelineWarehouseStockInput = useMemo(() => ({ warehouseId: timelineWarehouseId === "all" ? 1 : timelineWarehouseId }), [timelineWarehouseId]);
+  const timelineWarehouseStocks = trpc.items.warehouseStocks.useQuery(timelineWarehouseStockInput, { ...inventoryQueryOptions, enabled: projectDataEnabled && timelineWarehouseId !== "all" });
   const smartWatchInput = useMemo(() => ({ severity: "watch" as const, page: 1, pageSize: 3 }), []);
   const smartWatch = trpc.alerts.smartForecast.useQuery(smartWatchInput, { ...dashboardQueryOptions, enabled: projectDataEnabled });
   const selectedTimelineWarehouse = timelineWarehouseId === "all" ? null : visibleWarehouses.find(warehouse => warehouse.id === timelineWarehouseId) ?? null;
   const timelineLabel = selectedTimelineWarehouse?.name ?? "كل المخازن";
+  const timelineWarehousePdfReport = useMemo<CompanyInventoryAuditPdfData | null>(() => {
+    if (!selectedTimelineWarehouse || !timelineWarehouseStocks.data) return null;
+    const rows = timelineWarehouseStocks.data.map(item => {
+      const currentStock = Number(item.currentStock ?? 0);
+      return {
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        unit: item.unit ?? null,
+        totalCurrentStock: currentStock,
+        warehouseBalances: [{ warehouseId: selectedTimelineWarehouse.id, slot: selectedTimelineWarehouse.slot, name: selectedTimelineWarehouse.name, currentStock }],
+      };
+    });
+    return {
+      warehouses: [selectedTimelineWarehouse],
+      rows,
+      summary: { totalItems: rows.length, totalCompanyBalance: rows.reduce((total, row) => total + row.totalCurrentStock, 0) },
+    };
+  }, [selectedTimelineWarehouse, timelineWarehouseStocks.data]);
+  const exportTimelineWarehousePdf = async () => {
+    if (!selectedTimelineWarehouse || !timelineWarehousePdfReport) return;
+    setPdfExportingWarehouseId(selectedTimelineWarehouse.id);
+    try {
+      const doc = await buildCompanyInventoryAuditPdf(timelineWarehousePdfReport, { columns: ["code", "name", "unit", "warehouses", "total"] });
+      const safeName = selectedTimelineWarehouse.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "المخزن";
+      savePdfFile(doc, `جرد-${safeName}.pdf`);
+      toast.success(`تم تصدير جرد ${selectedTimelineWarehouse.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر إنشاء تقرير جرد المخزن");
+    } finally {
+      setPdfExportingWarehouseId(null);
+    }
+  };
   const movementSeries = useMemo(
     () => (timelineAnalytics.data?.series ?? analytics?.series ?? []).slice(-movementRange),
     [analytics?.series, movementRange, timelineAnalytics.data?.series],
@@ -482,7 +521,13 @@ export default function Home() {
                       <p className="mt-1.5 text-xs leading-5 text-slate-400 sm:text-sm">يعرض حركة {timelineLabel} فقط عند الاختيار.</p>
                     </div>
                   <div className="flex flex-col items-stretch gap-2 sm:items-end">
-                    <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><Warehouse className="h-4 w-4 text-[#0d806c]" /><span>المخزن</span><select value={timelineWarehouseId} onChange={event => setTimelineWarehouseId(event.target.value === "all" ? "all" : Number(event.target.value))} className="home-timeline-select h-9 rounded-lg border border-[#b9d4d9] bg-white px-2 text-xs font-black text-[#102a43] outline-none"><option value="all">كل المخازن</option>{warehouses.data?.map(warehouse => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><Warehouse className="h-4 w-4 text-[#0d806c]" /><span>المخزن</span><select value={timelineWarehouseId} onChange={event => setTimelineWarehouseId(event.target.value === "all" ? "all" : Number(event.target.value))} className="home-timeline-select h-9 rounded-lg border border-[#b9d4d9] bg-white px-2 text-xs font-black text-[#102a43] outline-none"><option value="all">كل المخازن</option>{warehouses.data?.map(warehouse => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
+                      <Button type="button" size="sm" variant="outline" onClick={() => void exportTimelineWarehousePdf()} disabled={!selectedTimelineWarehouse || timelineWarehouseStocks.isLoading || timelineWarehouseStocks.isFetching || !timelineWarehousePdfReport || pdfExportingWarehouseId !== null} className="h-9 rounded-lg border-[#0d7180] bg-white px-3 text-xs font-black text-[#0d4f62] hover:bg-[#e8f7f6]" title={selectedTimelineWarehouse ? `تصدير جرد ${selectedTimelineWarehouse.name}` : "اختر مخزنًا أولاً"}>
+                        {pdfExportingWarehouseId !== null ? <RefreshCcw className="ml-1.5 h-3.5 w-3.5 animate-spin" /> : <FileText className="ml-1.5 h-3.5 w-3.5" />}
+                        {pdfExportingWarehouseId !== null ? "جارٍ تجهيز PDF..." : "PDF جرد المخزن"}
+                      </Button>
+                    </div>
                     <div className="home-timeline-range flex rounded-xl bg-[#f5f8f9] p-1" dir="rtl">
                       {[7, 30, 90].map(days => (
                         <button
