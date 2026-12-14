@@ -67,6 +67,15 @@ export function normalizePdfMixedArabicText(value: string) {
   return String(value);
 }
 
+/**
+ * Keep Latin words, model numbers, and short codes in their visual position
+ * when they appear inside an Arabic item name. jsPDF shapes Arabic glyphs but
+ * does not always preserve mixed-direction runs without explicit marks.
+ */
+export function isolatePdfLatinRuns(value: unknown) {
+  return String(value ?? "").replace(/[A-Za-z0-9][A-Za-z0-9._+&/()\-]*/g, match => `\u200E${match}\u200E`);
+}
+
 export function shapeArabic(doc: jsPDF, value: string) {
   const normalized = normalizePdfMixedArabicText(value);
   return arabicPdfDocs.has(doc) && typeof (doc as jsPDF & { processArabic?: (text: string) => string }).processArabic === "function" ? (doc as jsPDF & { processArabic: (text: string) => string }).processArabic(normalized) : normalized;
@@ -834,7 +843,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
     ...(selectedColumns.has("total") ? [{ key: "total", header: totalLabel, value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.totalCurrentStock }] : []),
     ...(selectedColumns.has("warehouses") ? visualWarehouses.map(warehouse => ({ key: `warehouse-${warehouse.id}`, header: warehouse.name, value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.warehouseBalances.find(balance => balance.warehouseId === warehouse.id)?.currentStock ?? 0 })) : []),
     ...(selectedColumns.has("unit") ? [{ key: "unit", header: "الوحدة", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, row.unit || "—") }] : []),
-    ...(selectedColumns.has("name") ? [{ key: "name", header: "اسم الصنف", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, row.name) }] : []),
+    ...(selectedColumns.has("name") ? [{ key: "name", header: "اسم الصنف", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, isolatePdfLatinRuns(row.name)) }] : []),
     ...(selectedColumns.has("code") ? [{ key: "code", header: "الكود", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.code }] : []),
   ];
   const visualHeaders = columns.map(column => column.header);
@@ -843,7 +852,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, visualWarehouses.length === 1 ? `تقرير جرد ${visualWarehouses[0].name}` : "تقرير الجرد الشامل حسب المخازن", logo, options.date, summary);
   const contentWidth = doc.internal.pageSize.getWidth() - 48;
-  const rawColumnWidths = columns.map(column => column.key === "name" ? 176 : column.key === "code" ? 74 : column.key === "unit" ? 46 : 72);
+  const rawColumnWidths = columns.map(column => column.key === "name" ? 238 : column.key === "code" ? 74 : column.key === "unit" ? 46 : 72);
   const widthScale = Math.min(1, contentWidth / rawColumnWidths.reduce((total, width) => total + width, 0));
   const columnWidths = rawColumnWidths.map(width => width * widthScale);
   autoTable(doc, {
