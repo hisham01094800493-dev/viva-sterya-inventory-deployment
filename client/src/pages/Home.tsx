@@ -34,6 +34,7 @@ import {
   Loader2,
   Printer,
   Search,
+  Share2,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -413,6 +414,21 @@ export default function Home() {
   const warehousePdfFileName = selectedTimelineWarehouse ? `جرد-${selectedTimelineWarehouse.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "المخزن"}.pdf` : "جرد-المخزن.pdf";
   const downloadWarehousePdf = () => { if (!warehousePdfUrl) return; const link = document.createElement("a"); link.href = warehousePdfUrl; link.download = warehousePdfFileName; link.click(); };
   const printWarehousePdf = () => { warehousePdfIframeRef.current?.contentWindow?.focus(); warehousePdfIframeRef.current?.contentWindow?.print(); };
+  const shareWarehousePdf = async () => {
+    if (!warehousePdfUrl) return;
+    try {
+      const blob = await fetch(warehousePdfUrl).then(response => response.blob());
+      const file = new File([blob], warehousePdfFileName, { type: "application/pdf" });
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        await navigator.share({ title: `تقرير جرد ${selectedTimelineWarehouse?.name ?? "المخزن"}`, text: "تقرير جرد المخزن", files: [file] });
+      } else {
+        downloadWarehousePdf();
+        toast.info("المشاركة غير متاحة على هذا الجهاز، تم تنزيل ملف PDF بدلًا منها");
+      }
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") toast.error("تعذرت مشاركة تقرير المخزن");
+    }
+  };
   const movementSeries = useMemo(
     () => (timelineAnalytics.data?.series ?? analytics?.series ?? []).slice(-movementRange),
     [analytics?.series, movementRange, timelineAnalytics.data?.series],
@@ -550,7 +566,7 @@ export default function Home() {
                       <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><Warehouse className="h-4 w-4 text-[#0d806c]" /><span>المخزن</span><select value={timelineWarehouseId} onChange={event => setTimelineWarehouseId(event.target.value === "all" ? "all" : Number(event.target.value))} className="home-timeline-select h-9 rounded-lg border border-[#b9d4d9] bg-white px-2 text-xs font-black text-[#102a43] outline-none"><option value="all">كل المخازن</option>{warehouses.data?.map(warehouse => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
                       <Button type="button" size="sm" variant="outline" onClick={() => setWarehousePdfPreviewOpen(true)} disabled={!selectedTimelineWarehouse || timelineWarehouseStocks.isLoading || timelineWarehouseStocks.isFetching || !timelineWarehousePdfReport || warehousePdfBuilding} className="h-9 rounded-lg border-[#0d7180] bg-white px-3 text-xs font-black text-[#0d4f62] hover:bg-[#e8f7f6]" title={selectedTimelineWarehouse ? `معاينة جرد ${selectedTimelineWarehouse.name}` : "اختر مخزنًا أولاً"}>
                         {warehousePdfBuilding ? <RefreshCcw className="ml-1.5 h-3.5 w-3.5 animate-spin" /> : <FileText className="ml-1.5 h-3.5 w-3.5" />}
-                        {warehousePdfBuilding ? "جارٍ تجهيز PDF..." : "معاينة PDF الجرد"}
+                        {warehousePdfBuilding ? "جارٍ تجهيز PDF..." : "مشاهدة PDF قبل الطباعة"}
                       </Button>
                     </div>
                     <div className="home-timeline-range flex rounded-xl bg-[#f5f8f9] p-1" dir="rtl">
@@ -644,7 +660,7 @@ export default function Home() {
             {!warehousePdfColumns.length ? <p className="mt-2 text-[10px] font-bold text-[#bd5147]">اختر عمودًا واحدًا على الأقل لإنشاء المعاينة.</p> : null}
           </div>
           <div className="min-h-[55vh] overflow-hidden rounded-xl border border-[#dce7ee] bg-slate-100">{warehousePdfBuilding ? <div className="flex h-[55vh] items-center justify-center gap-2 text-sm font-bold text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />جارٍ تجهيز ملف PDF العربي...</div> : warehousePdfUrl ? <iframe ref={warehousePdfIframeRef} src={warehousePdfUrl} title={`معاينة جرد ${selectedTimelineWarehouse?.name ?? "المخزن"}`} className="h-[55vh] w-full bg-white" /> : <div className="flex h-[55vh] items-center justify-center text-sm text-slate-500">اختر عمودًا واحدًا على الأقل لعرض التقرير.</div>}</div>
-          <DialogFooter className="flex flex-col gap-2 px-3 pb-2 sm:flex-row sm:justify-start"><Button type="button" variant="outline" onClick={printWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><Printer className="ml-2 h-4 w-4" />طباعة</Button><Button type="button" onClick={downloadWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><Download className="ml-2 h-4 w-4" />تنزيل PDF</Button></DialogFooter>
+          <DialogFooter className="flex flex-col gap-2 px-3 pb-2 sm:flex-row sm:justify-start"><Button type="button" variant="outline" onClick={printWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><Printer className="ml-2 h-4 w-4" />طباعة</Button><Button type="button" variant="outline" onClick={() => void shareWarehousePdf()} disabled={!warehousePdfUrl} className="rounded-xl"><Share2 className="ml-2 h-4 w-4" />مشاركة</Button><Button type="button" onClick={downloadWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><Download className="ml-2 h-4 w-4" />تنزيل PDF</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </DashboardLayout>
