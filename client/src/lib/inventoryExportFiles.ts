@@ -73,7 +73,22 @@ export function normalizePdfMixedArabicText(value: string) {
  * does not always preserve mixed-direction runs without explicit marks.
  */
 export function isolatePdfLatinRuns(value: unknown) {
-  return String(value ?? "").replace(/[A-Za-z0-9][A-Za-z0-9._+&/()\-]*/g, match => `\u200E${match}\u200E`);
+  return String(value ?? "").replace(/[A-Za-z0-9][A-Za-z0-9._+&/()\-×xX*]*/g, match => `\u200E${match}\u200E`);
+}
+
+/**
+ * Prepare item names for jsPDF's Arabic shaping. Product names commonly mix
+ * Arabic with dimensions, model numbers, and Latin codes; adding spaces at
+ * script boundaries and isolating the complete dimension keeps the visual
+ * order readable in the generated PDF.
+ */
+export function formatPdfItemName(value: unknown) {
+  const text = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (!text) return "—";
+  const spaced = text
+    .replace(/([\u0600-\u06FF])(?=[A-Za-z0-9])/g, "$1 ")
+    .replace(/([A-Za-z0-9])(?=[\u0600-\u06FF])/g, "$1 ");
+  return isolatePdfLatinRuns(spaced);
 }
 
 export function shapeArabic(doc: jsPDF, value: string) {
@@ -447,7 +462,7 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
     const forecastRows = options.executiveForecasts.slice(0, 8);
     doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(11); doc.setTextColor(16, 42, 67);
     doc.text(shapeArabic(doc, "الأصناف الحرجة المتوقعة — أعلى 8"), doc.internal.pageSize.getWidth() - 36, contentY + 8, { align: "right" });
-    autoTable(doc, { startY: contentY + 16, margin: { left: 36, right: 36, bottom: 44 }, tableWidth: doc.internal.pageSize.getWidth() - 72, head: [["ABC", "الكمية المقترحة", "أيام التغطية", "الصنف", "الكود"].map(value => shapeArabic(doc, value))], body: forecastRows.map(row => [row.abcClass || "—", row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2), row.daysOfCover == null ? "غير محدد" : Number(row.daysOfCover).toFixed(1), shapeArabic(doc, row.name), String(row.code)]), styles: { font: getArabicPdfFont(doc), fontSize: 8.2, fontStyle: "bold", cellPadding: 4, halign: "right", overflow: "linebreak", textColor: [16, 42, 67], lineColor: [197, 216, 222], lineWidth: 0.45 }, headStyles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], lineColor: [148, 163, 184], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", halign: "center" }, columnStyles: { 0: { cellWidth: 48, halign: "center" }, 1: { cellWidth: 86, halign: "center" }, 2: { cellWidth: 76, halign: "center" }, 3: { cellWidth: 230, halign: "right" }, 4: { cellWidth: 70, halign: "center" } }, alternateRowStyles: { fillColor: [246, 250, 251] }, didParseCell: data => { if (data.section === "body" && data.column.index === 0) data.cell.styles.textColor = [13, 113, 128]; }, willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); } });
+    autoTable(doc, { startY: contentY + 16, margin: { left: 36, right: 36, bottom: 44 }, tableWidth: doc.internal.pageSize.getWidth() - 72, head: [["ABC", "الكمية المقترحة", "أيام التغطية", "الصنف", "الكود"].map(value => shapeArabic(doc, value))], body: forecastRows.map(row => [row.abcClass || "—", row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2), row.daysOfCover == null ? "غير محدد" : Number(row.daysOfCover).toFixed(1), shapeArabic(doc, formatPdfItemName(row.name)), String(row.code)]), styles: { font: getArabicPdfFont(doc), fontSize: 8.2, fontStyle: "bold", cellPadding: 4, halign: "right", overflow: "linebreak", textColor: [16, 42, 67], lineColor: [197, 216, 222], lineWidth: 0.45 }, headStyles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], lineColor: [148, 163, 184], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", halign: "center" }, columnStyles: { 0: { cellWidth: 48, halign: "center" }, 1: { cellWidth: 86, halign: "center" }, 2: { cellWidth: 76, halign: "center" }, 3: { cellWidth: 230, halign: "right" }, 4: { cellWidth: 70, halign: "center" } }, alternateRowStyles: { fillColor: [246, 250, 251] }, didParseCell: data => { if (data.section === "body" && data.column.index === 0) data.cell.styles.textColor = [13, 113, 128]; }, willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); } });
     contentY = ((doc as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? contentY + 80) + 12;
   }
   if (options.includeCategoryValueChart && enriched.length) {
@@ -464,7 +479,7 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
     contentY = chartTop + chartHeight + 10;
   }
   const valueFor = (row: typeof enriched[number], key: string) => key === "totalValue" ? row.totalValue : key === "image" ? (row.imageDataUrl ? "" : "—") : key === "coverageDays" ? (row.coverageDays == null ? "—" : Number(row.coverageDays).toFixed(1)) : key === "suggestedOrderQty" ? (row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2)) : key === "abcClass" ? row.abcClass : row[key as keyof typeof row] ?? "—";
-  const body = enriched.map(row => tableKeys.map(key => key === "image" ? (row.imageDataUrl ? "" : "—") : shapeArabic(doc, String(valueFor(row, key)))));
+  const body = enriched.map(row => tableKeys.map(key => key === "image" ? (row.imageDataUrl ? "" : "—") : shapeArabic(doc, key === "name" ? formatPdfItemName(valueFor(row, key)) : String(valueFor(row, key)))));
   const pageWidth = doc.internal.pageSize.getWidth(); const tableWidth = pageWidth - 72;
   const widths: Record<string, number> = isExecutive ? { code: 62, name: 178, category: 92, currentStock: 72, coverageDays: 72, suggestedOrderQty: 82, abcClass: 42, image: 38 } : {};
   const defaultWidth = (key: string) => widths[key] ?? Math.max(46, Math.min(key === "name" ? 190 : 92, 48 + Math.max(0, String(pdfLabels[key] ?? key).length - 5) * 4));
@@ -805,7 +820,7 @@ export async function buildMainWarehousePdf(cards: ItemCardPdfData[], options: {
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, `جرد ${options.warehouseName ?? "المخزن الرئيسي"} — الأصناف والصور`, logo, options.date, summary);
   const headers = ["الصورة", "الكود", "اسم الصنف", "التصنيف", "الوحدة", "الرصيد الحالي", "الإضافات", "المرتجعات", "المنصرف"];
-  const body = enriched.map(row => [row.image ? "" : "صورة", String(row.card.item.code ?? "—"), shapeArabic(doc, String(row.card.item.name ?? "—")), shapeArabic(doc, String(row.card.item.category ?? "بدون تصنيف")), shapeArabic(doc, String(row.card.item.unit ?? "—")), formatQuantity(row.current), formatQuantity(row.additions), formatQuantity(row.returns), formatQuantity(row.disbursements)]);
+  const body = enriched.map(row => [row.image ? "" : "صورة", String(row.card.item.code ?? "—"), shapeArabic(doc, formatPdfItemName(row.card.item.name)), shapeArabic(doc, String(row.card.item.category ?? "بدون تصنيف")), shapeArabic(doc, String(row.card.item.unit ?? "—")), formatQuantity(row.current), formatQuantity(row.additions), formatQuantity(row.returns), formatQuantity(row.disbursements)]);
   const pageWidth = doc.internal.pageSize.getWidth();
   autoTable(doc, {
     startY: getReportHeaderHeight(summary),
@@ -843,7 +858,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
     ...(selectedColumns.has("total") ? [{ key: "total", header: totalLabel, value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.totalCurrentStock }] : []),
     ...(selectedColumns.has("warehouses") ? visualWarehouses.map(warehouse => ({ key: `warehouse-${warehouse.id}`, header: warehouse.name, value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.warehouseBalances.find(balance => balance.warehouseId === warehouse.id)?.currentStock ?? 0 })) : []),
     ...(selectedColumns.has("unit") ? [{ key: "unit", header: "الوحدة", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, row.unit || "—") }] : []),
-    ...(selectedColumns.has("name") ? [{ key: "name", header: "اسم الصنف", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, isolatePdfLatinRuns(row.name)) }] : []),
+    ...(selectedColumns.has("name") ? [{ key: "name", header: "اسم الصنف", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, formatPdfItemName(row.name)) }] : []),
     ...(selectedColumns.has("code") ? [{ key: "code", header: "الكود", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.code }] : []),
   ];
   const visualHeaders = columns.map(column => column.header);
