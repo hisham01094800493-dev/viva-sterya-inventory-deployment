@@ -96,7 +96,6 @@ export function formatPdfItemName(value: unknown) {
   const measurements: string[] = [];
   let measurementMatch: RegExpExecArray | null;
   while ((measurementMatch = measurementPattern.exec(spaced)) !== null) measurements.push(measurementMatch[0].trim());
-  if (!measurements.length) return isolatePdfLatinRuns(spaced);
   const description = spaced.replace(measurementPattern, " ").replace(/\s+/g, " ").trim();
   const suffix = measurements.map(measurement => {
     const leadingUnit = measurement.match(/^(سم|م²|م3|م٣|م2|م٢|مم|م)\s*/)?.[1];
@@ -106,9 +105,19 @@ export function formatPdfItemName(value: unknown) {
     // painting then places it after the dimension visually.
     return `${leadingUnit ?? trailingUnit ?? ""}${leadingUnit || trailingUnit ? " " : ""}${dimension}`.trim();
   }).join(" ");
-  const leadingLatin = description.match(/^[A-Za-z][A-Za-z0-9._+&/()\-]*(?:\s+[A-Za-z][A-Za-z0-9._+&/()\-]*)*/)?.[0]?.trim() ?? "";
-  const descriptionForPdf = leadingLatin ? `${description.slice(leadingLatin.length).trim()} ${leadingLatin}`.trim() : description;
-  return isolatePdfLatinRuns(`${suffix} ${descriptionForPdf}`.trim());
+  const visualSegments = description.split(/\s+/).reduce<string[][]>((groups, word) => {
+    if (!word) return groups;
+    const kind = /[\u0600-\u06FF]/.test(word) ? "arabic" : "latin";
+    const previous = groups.at(-1);
+    if (previous && previous[0] === kind) previous.push(word);
+    else groups.push([kind, word]);
+    return groups;
+  }, []).map(group => group.slice(1).join(" "));
+  if (suffix) visualSegments.push(suffix);
+  // autoTable/jsPDF paints RTL runs from the opposite side. Reversing the
+  // semantic segments (not the characters inside each segment) preserves
+  // names such as: جهاز laser ماركة ما 30 × 60 سم.
+  return isolatePdfLatinRuns(visualSegments.reverse().join(" ").trim());
 }
 
 export function shapeArabic(doc: jsPDF, value: string) {
