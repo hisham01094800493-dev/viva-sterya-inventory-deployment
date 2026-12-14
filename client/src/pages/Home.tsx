@@ -1,7 +1,7 @@
 import DashboardLayout, { GoogleSearchButton } from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RawMaterialsCalculator } from "@/components/RawMaterialsCalculator";
@@ -21,6 +21,7 @@ import {
   CalendarCheck,
   Clock3,
   Delete,
+  Download,
   ChevronLeft,
   ChevronDown,
   Eye,
@@ -30,10 +31,12 @@ import {
   RotateCcw,
   Warehouse,
   FileText,
+  Loader2,
+  Printer,
   Search,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -41,7 +44,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { projectLabel } from "@/lib/projectSelection";
 import { buildCompanyInventoryAuditPdf, type CompanyInventoryAuditPdfData } from "@/lib/inventoryExportFiles";
-import { savePdfFile } from "@/lib/inventoryExportRuntime";
 import { toast } from "sonner";
 
 const ItemCardPreviewDialog = lazy(() => import("@/pages/InventoryPages").then(module => ({ default: module.ItemCardPreviewDialog })));
@@ -164,6 +166,15 @@ const movementChartConfig = {
   disbursements: { label: "المنصرف", color: "#bd5147" },
   transfers: { label: "التحويلات", color: "#d08a3b" },
 };
+
+const warehousePdfColumnOptions = [
+  { key: "code", label: "الكود" },
+  { key: "name", label: "اسم الصنف" },
+  { key: "unit", label: "الوحدة" },
+  { key: "warehouses", label: "رصيد المخزن" },
+  { key: "total", label: "الإجمالي" },
+] as const;
+type WarehousePdfColumnKey = (typeof warehousePdfColumnOptions)[number]["key"];
 
 type WarehouseSummaryInput = { id: number; slot: number; name: string };
 type InventoryBalanceInput = { warehouseId?: number | null; currentStock?: unknown; reorderLevel?: unknown };
@@ -329,7 +340,11 @@ export default function Home() {
   const healthPercent = totalItems ? Math.max(0, Math.round(((totalItems - lowStockCount) / totalItems) * 100)) : 0;
   const [movementRange, setMovementRange] = useState<7 | 30 | 90>(30);
   const [timelineWarehouseId, setTimelineWarehouseId] = useState<number | "all">("all");
-  const [pdfExportingWarehouseId, setPdfExportingWarehouseId] = useState<number | null>(null);
+  const [warehousePdfPreviewOpen, setWarehousePdfPreviewOpen] = useState(false);
+  const [warehousePdfBuilding, setWarehousePdfBuilding] = useState(false);
+  const [warehousePdfUrl, setWarehousePdfUrl] = useState<string | null>(null);
+  const [warehousePdfColumns, setWarehousePdfColumns] = useState<WarehousePdfColumnKey[]>(warehousePdfColumnOptions.map(column => column.key));
+  const warehousePdfIframeRef = useRef<HTMLIFrameElement>(null);
   const [warehouseCardsExpanded, setWarehouseCardsExpanded] = useState(false);
   const [workCenterView, setWorkCenterView] = useState<"summary" | "movement" | "stagnant" | "operations">("summary");
   useEffect(() => {
@@ -374,20 +389,30 @@ export default function Home() {
       summary: { totalItems: rows.length, totalCompanyBalance: rows.reduce((total, row) => total + row.totalCurrentStock, 0) },
     };
   }, [selectedTimelineWarehouse, timelineWarehouseStocks.data]);
-  const exportTimelineWarehousePdf = async () => {
-    if (!selectedTimelineWarehouse || !timelineWarehousePdfReport) return;
-    setPdfExportingWarehouseId(selectedTimelineWarehouse.id);
-    try {
-      const doc = await buildCompanyInventoryAuditPdf(timelineWarehousePdfReport, { columns: ["code", "name", "unit", "warehouses", "total"] });
-      const safeName = selectedTimelineWarehouse.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "المخزن";
-      savePdfFile(doc, `جرد-${safeName}.pdf`);
-      toast.success(`تم تصدير جرد ${selectedTimelineWarehouse.name}`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "تعذر إنشاء تقرير جرد المخزن");
-    } finally {
-      setPdfExportingWarehouseId(null);
+  useEffect(() => {
+    let active = true;
+    if (!warehousePdfPreviewOpen || !timelineWarehousePdfReport) {
+      setWarehousePdfBuilding(false);
+      setWarehousePdfUrl(current => { if (current) URL.revokeObjectURL(current); return null; });
+      return;
     }
-  };
+    setWarehousePdfBuilding(true);
+    setWarehousePdfUrl(current => { if (current) URL.revokeObjectURL(current); return null; });
+    void buildCompanyInventoryAuditPdf(timelineWarehousePdfReport, { columns: warehousePdfColumns }).then(doc => {
+      if (!active) return;
+      setWarehousePdfUrl(URL.createObjectURL(doc.output("blob")));
+      setWarehousePdfBuilding(false);
+    }).catch(error => {
+      if (!active) return;
+      setWarehousePdfBuilding(false);
+      toast.error(error instanceof Error ? error.message : "تعذر إنشاء تقرير جرد المخزن");
+    });
+    return () => { active = false; };
+  }, [timelineWarehousePdfReport, warehousePdfColumns, warehousePdfPreviewOpen]);
+  const toggleWarehousePdfColumn = (column: WarehousePdfColumnKey) => setWarehousePdfColumns(current => current.includes(column) ? current.filter(item => item !== column) : [...current, column]);
+  const warehousePdfFileName = selectedTimelineWarehouse ? `جرد-${selectedTimelineWarehouse.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "المخزن"}.pdf` : "جرد-المخزن.pdf";
+  const downloadWarehousePdf = () => { if (!warehousePdfUrl) return; const link = document.createElement("a"); link.href = warehousePdfUrl; link.download = warehousePdfFileName; link.click(); };
+  const printWarehousePdf = () => { warehousePdfIframeRef.current?.contentWindow?.focus(); warehousePdfIframeRef.current?.contentWindow?.print(); };
   const movementSeries = useMemo(
     () => (timelineAnalytics.data?.series ?? analytics?.series ?? []).slice(-movementRange),
     [analytics?.series, movementRange, timelineAnalytics.data?.series],
@@ -523,9 +548,9 @@ export default function Home() {
                   <div className="flex flex-col items-stretch gap-2 sm:items-end">
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <label className="flex items-center gap-2 text-xs font-bold text-slate-600"><Warehouse className="h-4 w-4 text-[#0d806c]" /><span>المخزن</span><select value={timelineWarehouseId} onChange={event => setTimelineWarehouseId(event.target.value === "all" ? "all" : Number(event.target.value))} className="home-timeline-select h-9 rounded-lg border border-[#b9d4d9] bg-white px-2 text-xs font-black text-[#102a43] outline-none"><option value="all">كل المخازن</option>{warehouses.data?.map(warehouse => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
-                      <Button type="button" size="sm" variant="outline" onClick={() => void exportTimelineWarehousePdf()} disabled={!selectedTimelineWarehouse || timelineWarehouseStocks.isLoading || timelineWarehouseStocks.isFetching || !timelineWarehousePdfReport || pdfExportingWarehouseId !== null} className="h-9 rounded-lg border-[#0d7180] bg-white px-3 text-xs font-black text-[#0d4f62] hover:bg-[#e8f7f6]" title={selectedTimelineWarehouse ? `تصدير جرد ${selectedTimelineWarehouse.name}` : "اختر مخزنًا أولاً"}>
-                        {pdfExportingWarehouseId !== null ? <RefreshCcw className="ml-1.5 h-3.5 w-3.5 animate-spin" /> : <FileText className="ml-1.5 h-3.5 w-3.5" />}
-                        {pdfExportingWarehouseId !== null ? "جارٍ تجهيز PDF..." : "PDF جرد المخزن"}
+                      <Button type="button" size="sm" variant="outline" onClick={() => setWarehousePdfPreviewOpen(true)} disabled={!selectedTimelineWarehouse || timelineWarehouseStocks.isLoading || timelineWarehouseStocks.isFetching || !timelineWarehousePdfReport || warehousePdfBuilding} className="h-9 rounded-lg border-[#0d7180] bg-white px-3 text-xs font-black text-[#0d4f62] hover:bg-[#e8f7f6]" title={selectedTimelineWarehouse ? `معاينة جرد ${selectedTimelineWarehouse.name}` : "اختر مخزنًا أولاً"}>
+                        {warehousePdfBuilding ? <RefreshCcw className="ml-1.5 h-3.5 w-3.5 animate-spin" /> : <FileText className="ml-1.5 h-3.5 w-3.5" />}
+                        {warehousePdfBuilding ? "جارٍ تجهيز PDF..." : "معاينة PDF الجرد"}
                       </Button>
                     </div>
                     <div className="home-timeline-range flex rounded-xl bg-[#f5f8f9] p-1" dir="rtl">
@@ -607,6 +632,21 @@ export default function Home() {
           </>
         )}
       </div>
+      <Dialog open={warehousePdfPreviewOpen} onOpenChange={setWarehousePdfPreviewOpen}>
+        <DialogContent className="max-h-[94vh] w-[calc(100vw-1rem)] max-w-6xl rounded-2xl p-3 sm:w-[calc(100vw-2rem)]" dir="rtl">
+          <DialogHeader className="px-3 pt-3">
+            <DialogTitle className="flex items-center gap-2 text-xl font-black text-[#102a43]"><FileText className="h-5 w-5 text-[#0d4f62]" />معاينة PDF — {selectedTimelineWarehouse?.name ?? "المخزن"}</DialogTitle>
+            <DialogDescription>راجع التقرير واختر الأعمدة قبل الطباعة أو تنزيل ملف الجرد.</DialogDescription>
+          </DialogHeader>
+          <div className="mb-2 rounded-xl border border-[#dce7ee] bg-[#f7fbfc] px-3 py-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-black text-[#102a43]">اختيار أعمدة PDF</span><button type="button" onClick={() => setWarehousePdfColumns(warehousePdfColumnOptions.map(column => column.key))} className="text-[11px] font-black text-[#0d7180]">تحديد الكل</button></div>
+            <div className="flex flex-wrap gap-2">{warehousePdfColumnOptions.map(column => { const checked = warehousePdfColumns.includes(column.key); return <label key={column.key} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${checked ? "border-[#0d806c] bg-[#e8f7f6] text-[#0d4f62]" : "border-[#dce7ee] bg-white text-slate-400"}`}><input type="checkbox" checked={checked} onChange={() => toggleWarehousePdfColumn(column.key)} className="accent-[#0d806c]" />{column.label}</label>; })}</div>
+            {!warehousePdfColumns.length ? <p className="mt-2 text-[10px] font-bold text-[#bd5147]">اختر عمودًا واحدًا على الأقل لإنشاء المعاينة.</p> : null}
+          </div>
+          <div className="min-h-[55vh] overflow-hidden rounded-xl border border-[#dce7ee] bg-slate-100">{warehousePdfBuilding ? <div className="flex h-[55vh] items-center justify-center gap-2 text-sm font-bold text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />جارٍ تجهيز ملف PDF العربي...</div> : warehousePdfUrl ? <iframe ref={warehousePdfIframeRef} src={warehousePdfUrl} title={`معاينة جرد ${selectedTimelineWarehouse?.name ?? "المخزن"}`} className="h-[55vh] w-full bg-white" /> : <div className="flex h-[55vh] items-center justify-center text-sm text-slate-500">اختر عمودًا واحدًا على الأقل لعرض التقرير.</div>}</div>
+          <DialogFooter className="flex flex-col gap-2 px-3 pb-2 sm:flex-row sm:justify-start"><Button type="button" variant="outline" onClick={printWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><Printer className="ml-2 h-4 w-4" />طباعة</Button><Button type="button" onClick={downloadWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><Download className="ml-2 h-4 w-4" />تنزيل PDF</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }
