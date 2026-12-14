@@ -37,7 +37,7 @@ import {
   Share2,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
@@ -345,7 +345,6 @@ export default function Home() {
   const [warehousePdfBuilding, setWarehousePdfBuilding] = useState(false);
   const [warehousePdfUrl, setWarehousePdfUrl] = useState<string | null>(null);
   const [warehousePdfColumns, setWarehousePdfColumns] = useState<WarehousePdfColumnKey[]>(warehousePdfColumnOptions.map(column => column.key));
-  const warehousePdfIframeRef = useRef<HTMLIFrameElement>(null);
   const [warehouseCardsExpanded, setWarehouseCardsExpanded] = useState(false);
   const [workCenterView, setWorkCenterView] = useState<"summary" | "movement" | "stagnant" | "operations">("summary");
   useEffect(() => {
@@ -413,7 +412,8 @@ export default function Home() {
   const toggleWarehousePdfColumn = (column: WarehousePdfColumnKey) => setWarehousePdfColumns(current => current.includes(column) ? current.filter(item => item !== column) : [...current, column]);
   const warehousePdfFileName = selectedTimelineWarehouse ? `جرد-${selectedTimelineWarehouse.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "المخزن"}.pdf` : "جرد-المخزن.pdf";
   const downloadWarehousePdf = () => { if (!warehousePdfUrl) return; const link = document.createElement("a"); link.href = warehousePdfUrl; link.download = warehousePdfFileName; link.click(); };
-  const printWarehousePdf = () => { warehousePdfIframeRef.current?.contentWindow?.focus(); warehousePdfIframeRef.current?.contentWindow?.print(); };
+  const printWarehousePdf = () => { if (!warehousePdfUrl) return; const printWindow = window.open(warehousePdfUrl, "_blank", "noopener,noreferrer"); if (printWindow) window.setTimeout(() => printWindow.print(), 700); else toast.error("تعذر فتح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة ثم حاول مرة أخرى"); };
+  const openWarehousePdf = () => { if (!warehousePdfUrl) return; window.open(warehousePdfUrl, "_blank", "noopener,noreferrer"); };
   const shareWarehousePdf = async () => {
     if (!warehousePdfUrl) return;
     try {
@@ -659,8 +659,8 @@ export default function Home() {
             <div className="flex flex-wrap gap-2">{warehousePdfColumnOptions.map(column => { const checked = warehousePdfColumns.includes(column.key); return <label key={column.key} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${checked ? "border-[#0d806c] bg-[#e8f7f6] text-[#0d4f62]" : "border-[#dce7ee] bg-white text-slate-400"}`}><input type="checkbox" checked={checked} onChange={() => toggleWarehousePdfColumn(column.key)} className="accent-[#0d806c]" />{column.label}</label>; })}</div>
             {!warehousePdfColumns.length ? <p className="mt-2 text-[10px] font-bold text-[#bd5147]">اختر عمودًا واحدًا على الأقل لإنشاء المعاينة.</p> : null}
           </div>
-          <div className="min-h-[55vh] overflow-hidden rounded-xl border border-[#dce7ee] bg-slate-100">{warehousePdfBuilding ? <div className="flex h-[55vh] items-center justify-center gap-2 text-sm font-bold text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />جارٍ تجهيز ملف PDF العربي...</div> : warehousePdfUrl ? <iframe ref={warehousePdfIframeRef} src={warehousePdfUrl} title={`معاينة جرد ${selectedTimelineWarehouse?.name ?? "المخزن"}`} className="h-[55vh] w-full bg-white" /> : <div className="flex h-[55vh] items-center justify-center text-sm text-slate-500">اختر عمودًا واحدًا على الأقل لعرض التقرير.</div>}</div>
-          <DialogFooter className="flex flex-col gap-2 px-3 pb-2 sm:flex-row sm:justify-start"><Button type="button" variant="outline" onClick={printWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><Printer className="ml-2 h-4 w-4" />طباعة</Button><Button type="button" variant="outline" onClick={() => void shareWarehousePdf()} disabled={!warehousePdfUrl} className="rounded-xl"><Share2 className="ml-2 h-4 w-4" />مشاركة</Button><Button type="button" onClick={downloadWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><Download className="ml-2 h-4 w-4" />تنزيل PDF</Button></DialogFooter>
+          <div className="min-h-[55vh] overflow-hidden rounded-xl border border-[#dce7ee] bg-slate-100">{warehousePdfBuilding ? <div className="flex h-[55vh] items-center justify-center gap-2 text-sm font-bold text-slate-500"><Loader2 className="h-5 w-5 animate-spin" />جارٍ تجهيز ملف PDF العربي...</div> : warehousePdfUrl ? <object data={warehousePdfUrl} type="application/pdf" aria-label={`معاينة جرد ${selectedTimelineWarehouse?.name ?? "المخزن"}`} className="h-[55vh] w-full bg-white"><div className="flex h-[55vh] flex-col items-center justify-center gap-3 p-6 text-center text-sm text-slate-500"><p>لم يعرض المتصفح ملف PDF داخل النافذة.</p><Button type="button" variant="outline" onClick={openWarehousePdf} className="rounded-xl border-[#0d7180] text-[#0d4f62]">فتح PDF في نافذة جديدة</Button></div></object> : <div className="flex h-[55vh] items-center justify-center text-sm text-slate-500">اختر عمودًا واحدًا على الأقل لعرض التقرير.</div>}</div>
+          <DialogFooter className="flex flex-col gap-2 px-3 pb-2 sm:flex-row sm:justify-start"><Button type="button" variant="outline" onClick={openWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><FileText className="ml-2 h-4 w-4" />فتح في نافذة جديدة</Button><Button type="button" variant="outline" onClick={printWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl"><Printer className="ml-2 h-4 w-4" />طباعة</Button><Button type="button" variant="outline" onClick={() => void shareWarehousePdf()} disabled={!warehousePdfUrl} className="rounded-xl"><Share2 className="ml-2 h-4 w-4" />مشاركة</Button><Button type="button" onClick={downloadWarehousePdf} disabled={!warehousePdfUrl} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><Download className="ml-2 h-4 w-4" />تنزيل PDF</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </DashboardLayout>
