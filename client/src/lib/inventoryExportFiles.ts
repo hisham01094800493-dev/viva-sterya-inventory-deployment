@@ -73,7 +73,7 @@ export function normalizePdfMixedArabicText(value: string) {
  * does not always preserve mixed-direction runs without explicit marks.
  */
 export function isolatePdfLatinRuns(value: unknown) {
-  return String(value ?? "").replace(/[A-Za-z0-9][A-Za-z0-9._+&/()\-×xX*]*/g, match => `\u200E${match}\u200E`);
+  return String(value ?? "").replace(/[A-Za-z0-9][A-Za-z0-9._+&/()\-×xX*]*(?:\s*[×xX*]\s*[A-Za-z0-9][A-Za-z0-9._+&/()\-×xX*]*)?/g, match => `\u200E${match}\u200E`);
 }
 
 /**
@@ -100,13 +100,15 @@ export function formatPdfItemName(value: unknown) {
   const description = spaced.replace(measurementPattern, " ").replace(/\s+/g, " ").trim();
   const suffix = measurements.map(measurement => {
     const leadingUnit = measurement.match(/^(سم|م²|م3|م٣|م2|م٢|مم|م)\s*/)?.[1];
-    const dimension = measurement.replace(/^(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*/, "").replace(/\s+(?:سم|م²|م3|م٣|م2|م٢|مم|م)$/, "").trim();
+    const dimension = measurement.replace(/^(?:سم|م²|م3|م٣|م2|م٢|مم|م)\s*/, "").replace(/\s+(?:سم|م²|م3|م٣|م2|م٢|مم|م)$/, "").trim().replace(/\s*[×xX*]\s*/, " × ");
     const trailingUnit = measurement.match(/\s+(سم|م²|م3|م٣|م2|م٢|مم|م)$/)?.[1];
     // Keep the unit before the dimension in the source string; jsPDF's RTL
     // painting then places it after the dimension visually.
     return `${leadingUnit ?? trailingUnit ?? ""}${leadingUnit || trailingUnit ? " " : ""}${dimension}`.trim();
   }).join(" ");
-  return isolatePdfLatinRuns(`${suffix} ${description}`.trim());
+  const leadingLatin = description.match(/^[A-Za-z][A-Za-z0-9._+&/()\-]*(?:\s+[A-Za-z][A-Za-z0-9._+&/()\-]*)*/)?.[0]?.trim() ?? "";
+  const descriptionForPdf = leadingLatin ? `${description.slice(leadingLatin.length).trim()} ${leadingLatin}`.trim() : description;
+  return isolatePdfLatinRuns(`${suffix} ${descriptionForPdf}`.trim());
 }
 
 export function shapeArabic(doc: jsPDF, value: string) {
