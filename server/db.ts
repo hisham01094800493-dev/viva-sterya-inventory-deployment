@@ -3254,12 +3254,6 @@ function visibleMovementCondition(
   type: "addition" | "disbursement" | "transfer",
 ) {
   return and(
-    not(sql`EXISTS (
-      SELECT 1 FROM audit_logs
-      WHERE audit_logs.action = 'cancel_movement'
-        AND audit_logs.entity = ${type}
-        AND audit_logs.entity_id = CAST(${table.id} AS CHAR)
-    )`),
     // clientRequestId ورقم الإذن قد يكونان NULL في البيانات القديمة.
     not(like(sql`COALESCE(${table.clientRequestId}, '')`, `cancel-${type}-%`)),
     // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
