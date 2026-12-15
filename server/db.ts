@@ -2483,7 +2483,7 @@ export async function listAdditions(
   projectId?: number | null
 ) {
   const db = await requireDb();
-  const conditions = [];
+  const conditions = [visibleMovementCondition(additions, "addition")];
   if (allowedWarehouseIds.length)
     conditions.push(inArray(additions.warehouseId, allowedWarehouseIds));
   if (projectId != null) conditions.push(eq(additions.projectId, projectId));
@@ -2503,7 +2503,7 @@ export async function listAdditionsByPermit(
   const db = await requireDb();
   const normalizedPermit = permitNumber.trim();
   if (!normalizedPermit) return [];
-  const conditions: any[] = [eq(additions.eznNum, normalizedPermit)];
+  const conditions: any[] = [eq(additions.eznNum, normalizedPermit), visibleMovementCondition(additions, "addition")];
   if (allowedWarehouseIds.length) conditions.push(inArray(additions.warehouseId, allowedWarehouseIds));
   conditions.push(projectId == null ? isNull(additions.projectId) : eq(additions.projectId, projectId));
   return db.select().from(additions).where(and(...conditions)).orderBy(asc(additions.id));
@@ -2618,7 +2618,7 @@ export async function listAdditionsPaged(
 ) {
   const db = await requireDb();
   const { page, pageSize } = normalizeMovementPageInput(input);
-  const conditions: any[] = [];
+  const conditions: any[] = [visibleMovementCondition(additions, "addition")];
   const itemSearch = input.itemSearch?.trim();
   const permitSearch = input.permitSearch?.trim();
   const purposeSearch = input.purposeSearch?.trim();
@@ -2675,6 +2675,7 @@ export async function listSupplierAccount(
   const db = await requireDb();
   const where = and(
     eq(additions.supplierId, supplierId),
+    visibleMovementCondition(additions, "addition"),
     allowedWarehouseIds.length ? inArray(additions.warehouseId, allowedWarehouseIds) : undefined,
     projectId != null ? eq(additions.projectId, projectId) : undefined
   );
@@ -2730,6 +2731,7 @@ export async function listCustomerAccount(
   const db = await requireDb();
   const where = and(
     eq(disbursements.customerId, customerId),
+    visibleMovementCondition(disbursements, "disbursement"),
     allowedWarehouseIds.length ? inArray(disbursements.warehouseId, allowedWarehouseIds) : undefined,
     projectId != null ? eq(disbursements.projectId, projectId) : undefined
   );
@@ -2737,6 +2739,7 @@ export async function listCustomerAccount(
   const normalizedDisbursementRows = disbursementRows.map(normalizeCustomerAccountDisbursement);
   const transferWhere = and(
     or(eq(transfers.fromCustomerId, customerId), eq(transfers.toCustomerId, customerId)),
+    visibleMovementCondition(transfers, "transfer"),
     projectId != null ? eq(transfers.projectId, projectId) : undefined
   );
   const transferRows = await db.select().from(transfers).where(transferWhere);
@@ -2754,20 +2757,20 @@ export async function getPermitDetails(
   if (!normalizedPermit) return { permitNumber: normalizedPermit, additions: [], disbursements: [], transfers: [] };
 
   const additionWhere = allowedWarehouseIds.length
-    ? and(eq(additions.eznNum, normalizedPermit), inArray(additions.warehouseId, allowedWarehouseIds), projectId != null ? eq(additions.projectId, projectId) : undefined)
+    ? and(eq(additions.eznNum, normalizedPermit), visibleMovementCondition(additions, "addition"), inArray(additions.warehouseId, allowedWarehouseIds), projectId != null ? eq(additions.projectId, projectId) : undefined)
     : projectId != null
-      ? and(eq(additions.eznNum, normalizedPermit), eq(additions.projectId, projectId))
-      : eq(additions.eznNum, normalizedPermit);
+      ? and(eq(additions.eznNum, normalizedPermit), visibleMovementCondition(additions, "addition"), eq(additions.projectId, projectId))
+      : and(eq(additions.eznNum, normalizedPermit), visibleMovementCondition(additions, "addition"));
   const disbursementWhere = allowedWarehouseIds.length
-    ? and(eq(disbursements.eznNum, normalizedPermit), inArray(disbursements.warehouseId, allowedWarehouseIds), projectId != null ? eq(disbursements.projectId, projectId) : undefined)
+    ? and(eq(disbursements.eznNum, normalizedPermit), visibleMovementCondition(disbursements, "disbursement"), inArray(disbursements.warehouseId, allowedWarehouseIds), projectId != null ? eq(disbursements.projectId, projectId) : undefined)
     : projectId != null
-      ? and(eq(disbursements.eznNum, normalizedPermit), eq(disbursements.projectId, projectId))
-      : eq(disbursements.eznNum, normalizedPermit);
+      ? and(eq(disbursements.eznNum, normalizedPermit), visibleMovementCondition(disbursements, "disbursement"), eq(disbursements.projectId, projectId))
+      : and(eq(disbursements.eznNum, normalizedPermit), visibleMovementCondition(disbursements, "disbursement"));
   const transferWhere = allowedWarehouseIds.length
-    ? and(eq(transfers.eznNum, normalizedPermit), or(inArray(transfers.fromWarehouseId, allowedWarehouseIds), inArray(transfers.toWarehouseId, allowedWarehouseIds)), projectId != null ? eq(transfers.projectId, projectId) : undefined)
+    ? and(eq(transfers.eznNum, normalizedPermit), visibleMovementCondition(transfers, "transfer"), or(inArray(transfers.fromWarehouseId, allowedWarehouseIds), inArray(transfers.toWarehouseId, allowedWarehouseIds)), projectId != null ? eq(transfers.projectId, projectId) : undefined)
     : projectId != null
-      ? and(eq(transfers.eznNum, normalizedPermit), eq(transfers.projectId, projectId))
-      : eq(transfers.eznNum, normalizedPermit);
+      ? and(eq(transfers.eznNum, normalizedPermit), visibleMovementCondition(transfers, "transfer"), eq(transfers.projectId, projectId))
+      : and(eq(transfers.eznNum, normalizedPermit), visibleMovementCondition(transfers, "transfer"));
 
   const [additionRows, disbursementRows, transferRows] = await Promise.all([
     db.select().from(additions).where(additionWhere).orderBy(asc(additions.id)),
@@ -3244,6 +3247,25 @@ function movementCancellationNote(type: string, id: number, permit: string, reas
   return `إلغاء موثق للحركة ${type} #${id} (الإذن ${permit}). السبب: ${reason}`;
 }
 
+// الإلغاء الموثق لا يحذف الحركة من قاعدة البيانات؛ لذلك لا يجوز أن تظهر
+// الحركة الأصلية أو قيدها العكسي في القوائم والتقارير والأرصدة.
+function visibleMovementCondition(
+  table: typeof additions | typeof disbursements | typeof transfers,
+  type: "addition" | "disbursement" | "transfer",
+) {
+  return and(
+    not(sql`EXISTS (
+      SELECT 1 FROM audit_logs canceled_movement
+      WHERE canceled_movement.action = 'cancel_movement'
+        AND canceled_movement.entity = ${type}
+        AND canceled_movement.entity_id = CAST(${table.id} AS CHAR)
+    )`),
+    not(like(table.clientRequestId, `cancel-${type}-%`)),
+    // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
+    not(like(table.eznNum, "%-REV-%")),
+  );
+}
+
 async function assertMovementNotCanceled(tx: any, type: "addition" | "disbursement" | "transfer", id: number) {
   const rows = await tx
     .select({ id: auditLogs.id })
@@ -3334,7 +3356,7 @@ export async function listDisbursements(
   projectId?: number | null
 ) {
   const db = await requireDb();
-  const conditions = [];
+  const conditions = [visibleMovementCondition(disbursements, "disbursement")];
   if (allowedWarehouseIds.length)
     conditions.push(inArray(disbursements.warehouseId, allowedWarehouseIds));
   if (projectId != null)
@@ -3354,7 +3376,7 @@ export async function listDisbursementsPaged(
 ) {
   const db = await requireDb();
   const { page, pageSize } = normalizeMovementPageInput(input);
-  const conditions: any[] = [];
+  const conditions: any[] = [visibleMovementCondition(disbursements, "disbursement")];
   const itemSearch = input.itemSearch?.trim();
   const permitSearch = input.permitSearch?.trim();
   const purposeSearch = input.purposeSearch
@@ -3882,7 +3904,7 @@ export async function listTransfers(
   projectId?: number | null
 ) {
   const db = await requireDb();
-  const conditions = [];
+  const conditions = [visibleMovementCondition(transfers, "transfer")];
   if (allowedWarehouseIds.length)
     conditions.push(
       or(
@@ -3907,7 +3929,7 @@ export async function listTransfersPaged(
 ) {
   const db = await requireDb();
   const { page, pageSize } = normalizeMovementPageInput(input);
-  const conditions: any[] = [];
+  const conditions: any[] = [visibleMovementCondition(transfers, "transfer")];
   const itemSearch = input.itemSearch?.trim();
   const permitSearch = input.permitSearch?.trim();
   const purposeSearch = input.purposeSearch?.trim();
@@ -4015,9 +4037,9 @@ function reportWhereConditions(
     disbursementPurpose,
     returnPurpose,
   ].filter(Boolean).length;
-  const additionsConditions: any[] = [];
-  const disbursementsConditions: any[] = [];
-  const transfersConditions: any[] = [];
+  const additionsConditions: any[] = [visibleMovementCondition(additions, "addition")];
+  const disbursementsConditions: any[] = [visibleMovementCondition(disbursements, "disbursement")];
+  const transfersConditions: any[] = [visibleMovementCondition(transfers, "transfer")];
   if (allowedWarehouseIds.length) {
     additionsConditions.push(
       inArray(additions.warehouseId, allowedWarehouseIds)
