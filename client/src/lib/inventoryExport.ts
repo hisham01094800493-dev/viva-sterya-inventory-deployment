@@ -30,7 +30,8 @@ export function sortInventoryRowsByCategory(items: InventoryExportItem[]) {
 /**
  * التقارير تعرض الصنف مرة واحدة لكل كود. قد تحتوي قواعد البيانات القديمة
  * على أكثر من سجل للصنف نفسه، لذلك لا نرسل الصفوف الخام إلى PDF/Excel.
- * يتم جمع الرصيد مع الإبقاء على بيانات العرض من أول سجل.
+ * لا يتم جمع الرصيد بين السجلات المكررة؛ لأن السجلات تمثل نفس الصنف
+ * وليست مخازن مستقلة. نحتفظ برصيد السجل الأول حتى لا يتحول 210 إلى 420.
  */
 export function consolidateInventoryRows(items: InventoryExportItem[]) {
   const rowsByCode = new Map<string, InventoryExportItem>();
@@ -42,7 +43,6 @@ export function consolidateInventoryRows(items: InventoryExportItem[]) {
       rowsByCode.set(key, { ...item, currentStock: Number(item.currentStock ?? 0) || 0 });
       continue;
     }
-    existing.currentStock += Number(item.currentStock ?? 0) || 0;
     if (!existing.imageUrl && item.imageUrl) existing.imageUrl = item.imageUrl;
   }
   return Array.from(rowsByCode.values());

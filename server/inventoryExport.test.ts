@@ -7,11 +7,11 @@ describe("تصدير بيانات المخزون", () => {
   it("يوحد الصفوف ذات كود الصنف المتكرر ولا يضاعف الرصيد في التقرير", () => {
     const rows = consolidateInventoryRows([
       { ...items[0], id: 1, code: "A-1", currentStock: 4 },
-      { ...items[0], id: 2, code: "a-1", currentStock: 3, imageUrl: null },
+      { ...items[0], id: 2, code: "a-1", currentStock: 4, imageUrl: null },
     ]);
 
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ code: "A-1", currentStock: 7 });
+    expect(rows[0]).toMatchObject({ code: "A-1", currentStock: 4 });
   });
 
   it("يبني صف Excel بالسعر وقيمة المخزون ورابط الصورة", () => {
