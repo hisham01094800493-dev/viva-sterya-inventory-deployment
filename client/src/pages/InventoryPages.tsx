@@ -1299,8 +1299,11 @@ function MovementPage({ kind, preset }: { kind: MovementKind; preset?: "returnsT
     scroller.addEventListener("touchend", onTouchEnd, { passive: true });
     scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
     const host = document.createElement("div");
+    host.className = "movement-table-zoom-toolbar";
     host.dataset.movementTableZoom = kind;
-    hostParent.appendChild(host);
+    // اجعل الأدوات شقيقة للجدول وفوقه حتى لا تختفي خارج مجال العرض
+    // عندما يتغير zoom الجدول على شاشة الكمبيوتر.
+    hostParent.insertBefore(host, scroller);
     const root = createRoot(host);
     const setZoom = (next: number) => setMovementTableZoom(clampMovementTableZoom(next));
     root.render(<div role="group" aria-label="أدوات تكبير جدول الحركات" className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf2f5] bg-[#fbfdff] px-5 py-3" dir="rtl"><p className="text-xs font-bold text-slate-500">استخدم إصبعين للتكبير والتصغير داخل الجدول</p><div className="flex items-center gap-2"><button type="button" onClick={() => setZoom(movementTableZoom - movementTableZoomLimits.step)} disabled={movementTableZoom <= movementTableZoomLimits.min} aria-label="تصغير الجدول" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#b9d4d9] bg-white text-[#0d4f62] hover:bg-[#eef7f7] disabled:cursor-not-allowed disabled:opacity-40"><ZoomOut className="h-4 w-4" /></button><span aria-live="polite" className="min-w-14 text-center text-xs font-black text-[#0d4f62]">{Math.round(movementTableZoom * 100)}%</span><button type="button" onClick={() => setZoom(movementTableZoom + movementTableZoomLimits.step)} disabled={movementTableZoom >= movementTableZoomLimits.max} aria-label="تكبير الجدول" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#0d7180] bg-white text-[#0d7180] hover:bg-[#eef7f7] disabled:cursor-not-allowed disabled:opacity-40"><ZoomIn className="h-4 w-4" /></button><button type="button" onClick={() => setMovementTableZoom(1)} disabled={movementTableZoom === 1} className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#b9d4d9] bg-white px-3 text-xs font-black text-[#0d4f62] hover:bg-[#eef7f7] disabled:cursor-not-allowed disabled:opacity-40"><RotateCcw className="h-3.5 w-3.5" />إعادة</button></div></div>);

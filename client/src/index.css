@@ -2247,6 +2247,16 @@ body {
     scrollbar-gutter: stable;
   }
 
+  .movement-table-zoom-toolbar {
+    position: relative;
+    z-index: 20;
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
   .movement-data-table thead th {
     position: sticky;
     top: 0;
