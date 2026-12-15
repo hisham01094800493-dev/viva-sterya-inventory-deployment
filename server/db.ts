@@ -3260,7 +3260,8 @@ function visibleMovementCondition(
         AND canceled_movement.entity = ${type}
         AND canceled_movement.entity_id = CAST(${table.id} AS CHAR)
     )`),
-    not(like(table.clientRequestId, `cancel-${type}-%`)),
+    // clientRequestId فارغ في الأذونات العادية؛ لا تجعل NULL يفشل الشرط.
+    or(isNull(table.clientRequestId), not(like(table.clientRequestId, `cancel-${type}-%`))),
     // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
     not(like(table.eznNum, "%-REV-%")),
   );
