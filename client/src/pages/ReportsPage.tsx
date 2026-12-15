@@ -387,11 +387,12 @@ export default function ReportsPage() {
   const warehouses = trpc.warehouses.list.useQuery(undefined, inventoryQueryOptions);
   const warehouseBalanceRows = trpc.items.warehouseStocks.useQuery({ warehouseId: balanceWarehouseId ?? 1 }, { ...inventoryQueryOptions, enabled: Boolean(balanceWarehouseId) });
   const reportDataset = trpc.reports.dataset.useQuery(reportDatasetInput, inventoryQueryOptions);
+  const inventoryReportStocks = trpc.reports.inventoryStocks.useQuery(undefined, { ...inventoryQueryOptions, enabled: reportType === "inventory" });
   const customers = trpc.customers.list.useQuery(undefined, inventoryQueryOptions);
   const suppliers = trpc.suppliers.list.useQuery(undefined, inventoryQueryOptions);
   const summary = trpc.dashboard.summary.useQuery(undefined, dashboardQueryOptions);
   const utils = trpc.useUtils();
-  const refreshing = items.isFetching || reportDataset.isFetching || customers.isFetching || summary.isFetching;
+  const refreshing = items.isFetching || reportDataset.isFetching || inventoryReportStocks.isFetching || customers.isFetching || summary.isFetching;
   const settings = trpc.settings.list.useQuery(undefined, inventoryQueryOptions);
   const preferences = trpc.preferences.get.useQuery(undefined, inventoryQueryOptions);
   const updatePreferences = trpc.preferences.update.useMutation({ onSuccess: () => toast.success("تم حفظ ترتيب أعمدة التقارير"), onError: () => toast.error("تعذر حفظ ترتيب أعمدة التقارير") });
@@ -435,7 +436,10 @@ export default function ReportsPage() {
     if (balanceWarehouseId == null && warehouses.data?.length) setBalanceWarehouseId(warehouses.data[0].id);
   }, [balanceWarehouseId, warehouses.data]);
 
-  const inventoryRows = useMemo(() => consolidateInventoryRows((items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)).map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) }))), [items.data, appliedReportFilters]);
+  const inventoryRows = useMemo(() => {
+    const stockByItemId = new Map((inventoryReportStocks.data ?? []).map(row => [row.id, Number(row.currentStock ?? 0)]));
+    return consolidateInventoryRows((items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)).map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: stockByItemId.get(item.id) ?? Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) })));
+  }, [items.data, inventoryReportStocks.data, appliedReportFilters]);
   const filteredAdditions = reportDataset.data?.additions ?? [];
   const filteredDisbursements = reportDataset.data?.disbursements ?? [];
   const filteredTransfers = reportDataset.data?.transfers ?? [];

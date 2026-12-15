@@ -225,6 +225,6 @@ describe("inventory tRPC routers", () => {
     vi.mocked(listItems).mockResolvedValue([{ id: 1, code: "A-1" }] as any);
     const caller = appRouter.createCaller(createContext());
     await expect(caller.items.list({ search: "A-1" })).resolves.toEqual([{ id: 1, code: "A-1" }]);
-    expect(listItems).toHaveBeenCalledWith("A-1", undefined, null, []);
+    expect(listItems).toHaveBeenCalledWith("A-1", undefined, null);
   });
 });

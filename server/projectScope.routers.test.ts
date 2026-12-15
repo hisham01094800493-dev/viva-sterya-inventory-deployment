@@ -7,6 +7,7 @@ import {
   getUserPermissionSettings,
   getBuildingCostComparison,
   getCompanyInventoryAuditReport,
+  getInventoryReportStockRows,
   getPermitDetails,
   getReportDataset,
   hasAdditionPermitNumber,
@@ -29,6 +30,7 @@ vi.mock("./db", async () => {
     getUserPermissionSettings: vi.fn(),
     getBuildingCostComparison: vi.fn(),
     getCompanyInventoryAuditReport: vi.fn(),
+    getInventoryReportStockRows: vi.fn(),
     getPermitDetails: vi.fn(),
     getReportDataset: vi.fn(),
     hasAdditionPermitNumber: vi.fn(),
@@ -95,6 +97,7 @@ describe("project scoping in inventory reads", () => {
     vi.mocked(getReportDataset).mockResolvedValue({} as never);
     vi.mocked(getPermitDetails).mockResolvedValue({} as never);
     vi.mocked(getCompanyInventoryAuditReport).mockResolvedValue({} as never);
+    vi.mocked(getInventoryReportStockRows).mockResolvedValue([] as never);
     vi.mocked(getBuildingCostComparison).mockResolvedValue({} as never);
     vi.mocked(importItems).mockResolvedValue({ created: 0, updated: 0, total: 0 } as never);
     vi.mocked(importMovements).mockResolvedValue({ imported: 0, failed: 0, errors: [] } as never);
@@ -104,7 +107,7 @@ describe("project scoping in inventory reads", () => {
     const caller = appRouter.createCaller(createContext());
     await caller.items.list({ search: "bolt" });
 
-    expect(listItems).toHaveBeenCalledWith("bolt", undefined, 9, []);
+    expect(listItems).toHaveBeenCalledWith("bolt", undefined, 9);
   });
 
   it("scopes the warehouse list to the active project", async () => {
@@ -158,16 +161,18 @@ describe("project scoping in inventory reads", () => {
     const caller = appRouter.createCaller(createContext());
     await caller.items.list({ search: "bolt" });
 
-    expect(listItems).toHaveBeenCalledWith("bolt", undefined, null, []);
+    expect(listItems).toHaveBeenCalledWith("bolt", undefined, null);
   });
 
   it("scopes report dataset and audit to the active project", async () => {
     const caller = appRouter.createCaller(createContext());
     await caller.reports.dataset({ includeRows: false });
+    await caller.reports.inventoryStocks();
     await caller.reports.inventoryAudit();
     await caller.reports.buildingCostComparison({});
 
     expect(getReportDataset).toHaveBeenCalledWith(expect.any(Object), [], 9);
+    expect(getInventoryReportStockRows).toHaveBeenCalledWith([], 9);
     expect(getCompanyInventoryAuditReport).toHaveBeenCalledWith([], 9);
     expect(getBuildingCostComparison).toHaveBeenCalledWith(expect.any(Object), [], 9);
   });

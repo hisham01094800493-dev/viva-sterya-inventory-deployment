@@ -34,6 +34,7 @@ import {
   getRecentMovements,
   getMovementAnalytics,
   getReportDataset,
+  getInventoryReportStockRows,
   getPermitDetails,
   getCompanyInventoryAuditReport,
   getSettingValue,
@@ -517,12 +518,7 @@ export const appRouter = router({
         if (input?.warehouseId && !canViewWarehouse(permissions.allowedWarehouseIds, input.warehouseId))
           throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية رؤية هذا المخزن" });
         const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
-        const rows = await safe(() => listItems(
-          input?.search,
-          input?.warehouseId,
-          scope.projectId,
-          permissions.allowedWarehouseIds
-        ));
+        const rows = await safe(() => listItems(input?.search, input?.warehouseId, scope.projectId));
         return permissions.allowedWarehouseIds.length
           ? rows.filter(row => canViewWarehouse(permissions.allowedWarehouseIds, row.warehouseId))
           : rows;
@@ -714,6 +710,7 @@ export const appRouter = router({
 
   reports: router({
     dataset: permissionProcedure("reports").input(z.object({ includeRows: z.boolean().default(false), fromDate: z.string().trim().optional(), toDate: z.string().trim().optional(), permitSearch: z.string().trim().optional(), incomingFromSearch: z.string().trim().optional(), outgoingToSearch: z.string().trim().optional(), additionPurposeSearch: z.string().trim().optional(), disbursementPurposeSearch: z.string().trim().optional(), returnPurposeSearch: z.string().trim().optional() })).query(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => getReportDataset(input, ctx.permissions.allowedWarehouseIds, scope.projectId)); }),
+    inventoryStocks: permissionProcedure("reports").query(async ({ ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => getInventoryReportStockRows(ctx.permissions.allowedWarehouseIds, scope.projectId)); }),
     permitDetails: permissionProcedure("reports").input(z.object({ permitNumber: z.string().trim().min(1).max(64) })).query(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => getPermitDetails(input.permitNumber, ctx.permissions.allowedWarehouseIds, scope.projectId)); }),
     inventoryAudit: permissionProcedure("reports").input(z.object({ projectId: z.number().int().positive().nullable().optional() }).optional()).query(async ({ ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => getCompanyInventoryAuditReport(ctx.permissions.allowedWarehouseIds, scope.projectId)); }),
     buildingCostComparison: permissionProcedure("reports").input(z.object({ fromDate: z.string().trim().optional(), toDate: z.string().trim().optional() }).default({})).query(async ({ ctx, input }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => getBuildingCostComparison(input, ctx.permissions.allowedWarehouseIds, scope.projectId)); }),

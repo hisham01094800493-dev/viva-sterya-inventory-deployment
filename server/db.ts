@@ -1186,40 +1186,63 @@ async function nextItemCode(tx: any, warehouseId?: number | null, projectId?: nu
 export async function listItems(
   search?: string,
   warehouseId?: number,
-  projectId?: number | null,
-  allowedWarehouseIds: number[] = []
+  projectId?: number | null
 ) {
   const db = await requireDb();
   const normalizedSearch = search?.trim();
   const projectCondition =
     projectId == null ? undefined : eq(items.projectId, projectId);
-  const pattern = normalizedSearch ? `%${normalizedSearch}%` : undefined;
+  if (!normalizedSearch) {
+    const conditions = [];
+    if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
+    if (projectCondition) conditions.push(projectCondition);
+    return db
+      .select()
+      .from(items)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(items.updatedAt));
+  }
+
+  const pattern = `%${normalizedSearch}%`;
   const conditions = [
-    pattern
-      ? or(
-          like(items.code, pattern),
-          like(items.name, pattern),
-          like(items.tone, pattern),
-          like(items.specGroupKey, pattern)
-        )
-      : undefined,
-    warehouseId ? eq(items.warehouseId, warehouseId) : undefined,
-    projectCondition,
-  ].filter(Boolean);
-  const itemRows = await db
+    or(
+      like(items.code, pattern),
+      like(items.name, pattern),
+      like(items.tone, pattern),
+      like(items.specGroupKey, pattern)
+    ),
+  ];
+  if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
+  if (projectCondition) conditions.push(projectCondition);
+  return db
     .select()
     .from(items)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(items.updatedAt));
-  if (!itemRows.length) return itemRows;
+}
 
-  const effectiveWarehouseIds = warehouseId
-    ? [warehouseId]
-    : allowedWarehouseIds;
+export async function getInventoryReportStockRows(
+  allowedWarehouseIds: number[] = [],
+  projectId?: number | null
+) {
+  const db = await requireDb();
+  const itemConditions = [
+    allowedWarehouseIds.length ? inArray(items.warehouseId, allowedWarehouseIds) : undefined,
+    projectId != null ? eq(items.projectId, projectId) : undefined,
+  ].filter(Boolean);
+  const itemRows = await db
+    .select({
+      id: items.id,
+      currentStock: items.currentStock,
+    })
+    .from(items)
+    .where(itemConditions.length ? and(...itemConditions) : undefined);
+  if (!itemRows.length) return [];
+
   const balanceConditions = [
     inArray(itemWarehouseBalances.itemId, itemRows.map(item => item.id)),
-    effectiveWarehouseIds.length
-      ? inArray(itemWarehouseBalances.warehouseId, effectiveWarehouseIds)
+    allowedWarehouseIds.length
+      ? inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds)
       : undefined,
   ].filter(Boolean);
   const warehouseBalanceRows = await db
@@ -1231,11 +1254,8 @@ export async function listItems(
     .from(itemWarehouseBalances)
     .where(and(...balanceConditions));
 
-  return resolveItemListCurrentStocks(
-    itemRows,
-    warehouseBalanceRows,
-    effectiveWarehouseIds
-  );
+  return resolveItemListCurrentStocks(itemRows, warehouseBalanceRows, allowedWarehouseIds)
+    .map(({ id, currentStock }) => ({ id, currentStock }));
 }
 
 export async function renameWarehouseItemCategory(input: {
