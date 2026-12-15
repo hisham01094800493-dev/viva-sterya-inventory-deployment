@@ -11,6 +11,14 @@ export type InventoryExportItem = {
   documentImageUrl?: string | null;
 };
 
+export function shouldAutoSelectDefaultInventoryWarehouse(
+  selectedWarehouseId: number | null | undefined,
+  hasUserSelectedWarehouse: boolean,
+  warehouseCount: number,
+) {
+  return !hasUserSelectedWarehouse && selectedWarehouseId == null && warehouseCount > 0;
+}
+
 export function mapInventoryReportStocks(
   selectedWarehouseId: number | null | undefined,
   selectedWarehouseRows: Array<{ id: number; currentStock: unknown }> | null | undefined,

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, resolveInventoryReportStock } from "../client/src/lib/inventoryExport";
+import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, resolveInventoryReportStock, shouldAutoSelectDefaultInventoryWarehouse } from "../client/src/lib/inventoryExport";
 
 describe("تصدير بيانات المخزون", () => {
   const items = [{ code: "A-1", name: "صنف تجريبي", category: "مكتبي", unit: "قطعة", currentStock: 4, reorderLevel: 1, unitPrice: 12.5, imageUrl: "https://example.com/item.png" }];
+
+  it("لا يعيد اختيار المخزن الافتراضي بعد اختيار كل المخازن يدويًا", () => {
+    expect(shouldAutoSelectDefaultInventoryWarehouse(null, false, 2)).toBe(true);
+    expect(shouldAutoSelectDefaultInventoryWarehouse(null, true, 2)).toBe(false);
+    expect(shouldAutoSelectDefaultInventoryWarehouse(7, false, 2)).toBe(false);
+    expect(shouldAutoSelectDefaultInventoryWarehouse(null, false, 0)).toBe(false);
+  });
 
   it("يوحد الصفوف ذات كود الصنف المتكرر ولا يضاعف الرصيد في التقرير", () => {
     const rows = consolidateInventoryRows([
