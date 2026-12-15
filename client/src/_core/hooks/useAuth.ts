@@ -91,6 +91,11 @@ export function useAuth(options: UseAuthOptions = {}) {
       queryClient.removeQueries({ queryKey: ["dashboard"] });
       queryClient.removeQueries({ queryKey: ["items"] });
       await utils.auth.me.invalidate();
+      // Google يحتفظ بالحساب السابق في المتصفح؛ نطلب اختيار الحساب هنا
+      // حتى يستطيع المستخدم الانتقال إلى حساب Google مختلف.
+      if (typeof navigator !== "undefined" && navigator.onLine) {
+        startLogin({ prompt: "select_account" });
+      }
     }
   }, [logoutMutation, queryClient, utils]);
 

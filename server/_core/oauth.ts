@@ -86,7 +86,12 @@ export function registerOAuthRoutes(app: Express) {
     // express-session cookie before authentication and can fail behind a
     // sleeping/proxied Render instance. Google redirect URI validation and
     // HTTPS are still enforced by the provider.
-    return passport.authenticate("google", { scope: ["profile", "email"], session: false })(req, res, next);
+    const prompt = req.query.prompt === "select_account" ? "select_account" : undefined;
+    return passport.authenticate("google", {
+      scope: ["profile", "email"],
+      session: false,
+      ...(prompt ? { prompt } : {}),
+    })(req, res, next);
   });
 
   app.get("/api/oauth/google/callback", (req, res, next) => {
