@@ -1,4 +1,5 @@
 export type InventoryExportItem = {
+  id?: number;
   code: string;
   name: string;
   category: string;
@@ -24,6 +25,27 @@ export function sortInventoryRowsByCategory(items: InventoryExportItem[]) {
       || compareInventoryText(String(left.name ?? ""), String(right.name ?? ""))
       || compareInventoryText(String(left.code ?? ""), String(right.code ?? ""));
   });
+}
+
+/**
+ * التقارير تعرض الصنف مرة واحدة لكل كود. قد تحتوي قواعد البيانات القديمة
+ * على أكثر من سجل للصنف نفسه، لذلك لا نرسل الصفوف الخام إلى PDF/Excel.
+ * يتم جمع الرصيد مع الإبقاء على بيانات العرض من أول سجل.
+ */
+export function consolidateInventoryRows(items: InventoryExportItem[]) {
+  const rowsByCode = new Map<string, InventoryExportItem>();
+  for (const item of items) {
+    const key = String(item.code ?? "").trim().toUpperCase();
+    if (!key) continue;
+    const existing = rowsByCode.get(key);
+    if (!existing) {
+      rowsByCode.set(key, { ...item, currentStock: Number(item.currentStock ?? 0) || 0 });
+      continue;
+    }
+    existing.currentStock += Number(item.currentStock ?? 0) || 0;
+    if (!existing.imageUrl && item.imageUrl) existing.imageUrl = item.imageUrl;
+  }
+  return Array.from(rowsByCode.values());
 }
 
 export function buildInventoryExportRows(items: InventoryExportItem[]) {

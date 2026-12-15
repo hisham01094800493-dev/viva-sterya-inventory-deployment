@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
+import { consolidateInventoryRows, sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
 import { buildInventoryPdf, buildMovementPdf, buildInventoryUnitBalanceSummary, configureArabicPdf, drawReportHeader, drawReportFooter, getArabicPdfFont, shapeArabic, PDF_THEME, downloadInventoryExcel as downloadInventoryExcelFile, downloadInventoryPdf as downloadInventoryPdfFile, downloadMovementExcel, downloadMovementPdf, loadExcelJs, loadPdfTools, inventoryExportColumns, movementExportColumns, movementPdfExportColumns, type ExportColumnKey, type MovementExportItem } from "@/lib/inventoryExportFiles";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "@/lib/inventoryExportRuntime";
 import { trpc } from "@/lib/trpc";
@@ -435,7 +435,7 @@ export default function ReportsPage() {
     if (balanceWarehouseId == null && warehouses.data?.length) setBalanceWarehouseId(warehouses.data[0].id);
   }, [balanceWarehouseId, warehouses.data]);
 
-  const inventoryRows = useMemo(() => (items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)), [items.data, appliedReportFilters]);
+  const inventoryRows = useMemo(() => consolidateInventoryRows((items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)).map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) }))), [items.data, appliedReportFilters]);
   const filteredAdditions = reportDataset.data?.additions ?? [];
   const filteredDisbursements = reportDataset.data?.disbursements ?? [];
   const filteredTransfers = reportDataset.data?.transfers ?? [];
