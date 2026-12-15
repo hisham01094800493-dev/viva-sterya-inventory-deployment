@@ -3331,6 +3331,7 @@ export async function cancelAddition(input: { id: number; reason: string } & Mov
       supplierId: addition.supplierId,
       category: addition.category,
       clientRequestId: `cancel-addition-${input.id}`,
+      projectId: addition.projectId,
     });
     const reversalId = resultInsertId(insertResult);
     const reversalRows = await tx.select().from(additions).where(eq(additions.id, reversalId)).limit(1);
@@ -3879,6 +3880,7 @@ export async function cancelDisbursement(input: { id: number; reason: string } &
       warehouseId: warehouse.id,
       disburseType: "إلغاء موثق",
       clientRequestId: `cancel-disbursement-${input.id}`,
+      projectId: disbursement.projectId,
     });
     const reversalId = resultInsertId(insertResult);
     const reversalRows = await tx.select().from(disbursements).where(eq(disbursements.id, reversalId)).limit(1);
@@ -4316,7 +4318,10 @@ export async function getReportDataset(
             eq(itemWarehouseBalances.itemId, items.id)
           )
           .where(
-            inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds)
+            and(
+              inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds),
+              projectId != null ? eq(items.projectId, projectId) : undefined
+            )
           )
       : db
           .select({
@@ -4326,7 +4331,8 @@ export async function getReportDataset(
             currentStock: items.currentStock,
             unitPrice: items.unitPrice,
           })
-          .from(items),
+          .from(items)
+          .where(projectId != null ? eq(items.projectId, projectId) : undefined),
     db
       .select({
         itemCode: additions.itemCode,
@@ -4334,9 +4340,13 @@ export async function getReportDataset(
       })
       .from(additions)
       .where(
-        allowedWarehouseIds.length
-          ? inArray(additions.warehouseId, allowedWarehouseIds)
-          : undefined
+        and(
+          allowedWarehouseIds.length
+            ? inArray(additions.warehouseId, allowedWarehouseIds)
+            : undefined,
+          projectId != null ? eq(additions.projectId, projectId) : undefined,
+          visibleMovementCondition(additions, "addition")
+        )
       )
       .groupBy(additions.itemCode),
     db
@@ -4346,9 +4356,13 @@ export async function getReportDataset(
       })
       .from(disbursements)
       .where(
-        allowedWarehouseIds.length
-          ? inArray(disbursements.warehouseId, allowedWarehouseIds)
-          : undefined
+        and(
+          allowedWarehouseIds.length
+            ? inArray(disbursements.warehouseId, allowedWarehouseIds)
+            : undefined,
+          projectId != null ? eq(disbursements.projectId, projectId) : undefined,
+          visibleMovementCondition(disbursements, "disbursement")
+        )
       )
       .groupBy(disbursements.itemCode),
     db
@@ -4366,7 +4380,9 @@ export async function getReportDataset(
                 inArray(transfers.toWarehouseId, allowedWarehouseIds)
               )
             )
-          : inArray(transfers.transferType, reportReturnTypes)
+          : inArray(transfers.transferType, reportReturnTypes),
+          projectId != null ? eq(transfers.projectId, projectId) : undefined,
+          visibleMovementCondition(transfers, "transfer")
       )
       .groupBy(transfers.itemCode),
   ]);
@@ -4942,6 +4958,7 @@ export async function cancelTransfer(input: { id: number; reason: string } & Mov
       notes: note,
       transferType: transfer.transferType,
       clientRequestId: `cancel-transfer-${input.id}`,
+      projectId: transfer.projectId,
     });
     const reversalId = resultInsertId(insertResult);
     const reversalRows = await tx.select().from(transfers).where(eq(transfers.id, reversalId)).limit(1);
