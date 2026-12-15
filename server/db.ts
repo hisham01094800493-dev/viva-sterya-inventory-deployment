@@ -3255,15 +3255,15 @@ function visibleMovementCondition(
 ) {
   return and(
     not(sql`EXISTS (
-      SELECT 1 FROM audit_logs canceled_movement
-      WHERE canceled_movement.action = 'cancel_movement'
-        AND canceled_movement.entity = ${type}
-        AND canceled_movement.entity_id = CAST(${table.id} AS CHAR)
+      SELECT 1 FROM audit_logs
+      WHERE audit_logs.action = 'cancel_movement'
+        AND audit_logs.entity = ${type}
+        AND audit_logs.entity_id = CAST(${table.id} AS CHAR)
     )`),
-    // clientRequestId فارغ في الأذونات العادية؛ لا تجعل NULL يفشل الشرط.
-    or(isNull(table.clientRequestId), not(like(table.clientRequestId, `cancel-${type}-%`))),
+    // clientRequestId ورقم الإذن قد يكونان NULL في البيانات القديمة.
+    not(like(sql`COALESCE(${table.clientRequestId}, '')`, `cancel-${type}-%`)),
     // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
-    not(like(table.eznNum, "%-REV-%")),
+    not(like(sql`COALESCE(${table.eznNum}, '')`, "%-REV-%")),
   );
 }
 
