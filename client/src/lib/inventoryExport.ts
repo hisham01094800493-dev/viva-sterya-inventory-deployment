@@ -11,6 +11,25 @@ export type InventoryExportItem = {
   documentImageUrl?: string | null;
 };
 
+export function mapInventoryReportStocks(
+  selectedWarehouseId: number | null | undefined,
+  selectedWarehouseRows: Array<{ id: number; currentStock: unknown }> | null | undefined,
+  allWarehouseRows: Array<{ id: number; currentStock: unknown }> | null | undefined,
+) {
+  const rows = selectedWarehouseId != null ? selectedWarehouseRows : allWarehouseRows;
+  return new Map((rows ?? []).map(row => [row.id, Number(row.currentStock ?? 0)]));
+}
+
+export function prioritizeInventoryRowsForWarehouse<T extends { id: number; warehouseId?: number | null }>(
+  items: T[],
+  selectedWarehouseId: number | null | undefined,
+  itemIdsWithWarehouseStock: ReadonlySet<number>,
+) {
+  if (selectedWarehouseId == null) return items;
+  const priority = (item: T) => (itemIdsWithWarehouseStock.has(item.id) ? 2 : 0) + (item.warehouseId === selectedWarehouseId ? 1 : 0);
+  return [...items].sort((left, right) => priority(right) - priority(left));
+}
+
 const compareInventoryText = (left: string, right: string) => left.localeCompare(right, "ar", { numeric: true, sensitivity: "base" });
 
 /** يعيد نسخة مرتبة دون تعديل مصفوفة البيانات الأصلية أو أرصدة الأصناف. */

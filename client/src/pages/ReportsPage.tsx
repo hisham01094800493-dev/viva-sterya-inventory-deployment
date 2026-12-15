@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { consolidateInventoryRows, sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
+import { consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
 import { buildInventoryPdf, buildMovementPdf, buildInventoryUnitBalanceSummary, configureArabicPdf, drawReportHeader, drawReportFooter, getArabicPdfFont, shapeArabic, PDF_THEME, downloadInventoryExcel as downloadInventoryExcelFile, downloadInventoryPdf as downloadInventoryPdfFile, downloadMovementExcel, downloadMovementPdf, loadExcelJs, loadPdfTools, inventoryExportColumns, movementExportColumns, movementPdfExportColumns, type ExportColumnKey, type MovementExportItem } from "@/lib/inventoryExportFiles";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "@/lib/inventoryExportRuntime";
 import { trpc } from "@/lib/trpc";
@@ -387,12 +387,12 @@ export default function ReportsPage() {
   const warehouses = trpc.warehouses.list.useQuery(undefined, inventoryQueryOptions);
   const warehouseBalanceRows = trpc.items.warehouseStocks.useQuery({ warehouseId: balanceWarehouseId ?? 1 }, { ...inventoryQueryOptions, enabled: Boolean(balanceWarehouseId) });
   const reportDataset = trpc.reports.dataset.useQuery(reportDatasetInput, inventoryQueryOptions);
-  const inventoryReportStocks = trpc.reports.inventoryStocks.useQuery(undefined, { ...inventoryQueryOptions, enabled: reportType === "inventory" });
+  const inventoryReportStocks = trpc.reports.inventoryStocks.useQuery(undefined, { ...inventoryQueryOptions, enabled: balanceWarehouseId == null });
   const customers = trpc.customers.list.useQuery(undefined, inventoryQueryOptions);
   const suppliers = trpc.suppliers.list.useQuery(undefined, inventoryQueryOptions);
   const summary = trpc.dashboard.summary.useQuery(undefined, dashboardQueryOptions);
   const utils = trpc.useUtils();
-  const refreshing = items.isFetching || reportDataset.isFetching || inventoryReportStocks.isFetching || customers.isFetching || summary.isFetching;
+  const refreshing = items.isFetching || warehouseBalanceRows.isFetching || reportDataset.isFetching || inventoryReportStocks.isFetching || customers.isFetching || summary.isFetching;
   const settings = trpc.settings.list.useQuery(undefined, inventoryQueryOptions);
   const preferences = trpc.preferences.get.useQuery(undefined, inventoryQueryOptions);
   const updatePreferences = trpc.preferences.update.useMutation({ onSuccess: () => toast.success("تم حفظ ترتيب أعمدة التقارير"), onError: () => toast.error("تعذر حفظ ترتيب أعمدة التقارير") });
@@ -437,9 +437,16 @@ export default function ReportsPage() {
   }, [balanceWarehouseId, warehouses.data]);
 
   const inventoryRows = useMemo(() => {
-    const stockByItemId = new Map((inventoryReportStocks.data ?? []).map(row => [row.id, Number(row.currentStock ?? 0)]));
-    return consolidateInventoryRows((items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)).map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: stockByItemId.get(item.id) ?? Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) })));
-  }, [items.data, inventoryReportStocks.data, appliedReportFilters]);
+    const sourceRows = balanceWarehouseId != null ? warehouseBalanceRows.data : inventoryReportStocks.data;
+    if (!sourceRows) return [];
+    const stockByItemId = mapInventoryReportStocks(balanceWarehouseId, warehouseBalanceRows.data, inventoryReportStocks.data);
+    const reportItems = prioritizeInventoryRowsForWarehouse(
+      (items.data ?? []).filter(item => inDateRange(item.createdAt, appliedReportFilters.from, appliedReportFilters.to)),
+      balanceWarehouseId,
+      new Set(stockByItemId.keys()),
+    );
+    return consolidateInventoryRows(reportItems.map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: stockByItemId.get(item.id) ?? 0, reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) })));
+  }, [items.data, warehouseBalanceRows.data, inventoryReportStocks.data, balanceWarehouseId, appliedReportFilters]);
   const filteredAdditions = reportDataset.data?.additions ?? [];
   const filteredDisbursements = reportDataset.data?.disbursements ?? [];
   const filteredTransfers = reportDataset.data?.transfers ?? [];
@@ -676,12 +683,13 @@ export default function ReportsPage() {
 
   return <DashboardLayout><div className="mx-auto w-full min-w-0 max-w-[1500px] space-y-5">
     <OfflineDataNotice resource="التقارير" hasCachedData={Boolean(reportDataset.data || items.data || summary.data)} />
+    {((balanceWarehouseId != null && warehouseBalanceRows.isError) || (balanceWarehouseId == null && inventoryReportStocks.isError)) ? <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">تعذر تحميل أرصدة المخزن لهذا التقرير. حدّث الصفحة أو أعد المحاولة قبل التصدير.</div> : null}
     <PageHeader
       eyebrow="REPORTING / ANALYTICS"
       title="تقارير المخزون"
       description="حوّل بيانات المخزون والحركات إلى قراءة عملية قابلة للطباعة أو التصدير، مع الحفاظ على نفس منطق حد الطلب والتنبيهات."
       meta={<Badge variant="outline" className="rounded-full border-border bg-card px-3 py-2 text-xs font-bold text-primary">من {from || "البداية"} إلى {to || "اليوم"}</Badge>}
-      actions={<Button variant="outline" onClick={() => { void Promise.all([utils.items.list.invalidate(), utils.reports.dataset.invalidate(), utils.dashboard.summary.invalidate()]); }} disabled={refreshing} className="rounded-xl border-border bg-card font-bold text-primary hover:bg-accent">{refreshing ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="ml-2 h-4 w-4" />}تحديث</Button>}
+      actions={<Button variant="outline" onClick={() => { void Promise.all([utils.items.list.invalidate(), utils.items.warehouseStocks.invalidate({ warehouseId: balanceWarehouseId ?? 1 }), utils.reports.inventoryStocks.invalidate(), utils.reports.dataset.invalidate(), utils.dashboard.summary.invalidate()]); }} disabled={refreshing} className="rounded-xl border-border bg-card font-bold text-primary hover:bg-accent">{refreshing ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <RefreshCcw className="ml-2 h-4 w-4" />}تحديث</Button>}
     />
     <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#dce7ee] bg-white/80 px-3 py-2 shadow-[0_8px_24px_rgba(18,44,84,0.04)]">
       {statCards.map(({ label, value, Icon, tone }) => label === "الرصيد الحالي" ? <div key={label} className="min-w-[220px] flex-1 rounded-xl bg-[#f7fbfc] px-3 py-2"><div className="flex items-center gap-2"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-4 w-4" /></span><div className="min-w-0"><p className="truncate text-[10px] font-bold text-slate-400">الرصيد الحالي حسب المخزن</p><p className="text-base font-black text-[#102a43]">{balanceWarehouseId ? (warehouses.data?.find(warehouse => warehouse.id === balanceWarehouseId)?.name ?? value) : value}</p></div></div><select value={balanceWarehouseId ?? ""} onChange={event => setBalanceWarehouseId(Number(event.target.value) || null)} className="mt-2 h-8 w-full rounded-lg border border-[#b9d4d9] bg-white px-2 text-[11px] font-black text-[#0d4f62]" aria-label="اختيار مخزن لعرض رصيده"><option value="">كل المخازن</option>{(warehouses.data ?? []).map(warehouse => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select>{balanceWarehouseId ? <div className="mt-2 flex flex-wrap gap-1.5">{warehouseBalanceByUnit.length ? warehouseBalanceByUnit.map(item => <span key={item.unit} className="rounded-full bg-[#e8f7f6] px-2 py-1 text-[10px] font-black text-[#0d4f62]">{formatQuantity(item.quantity)} {item.unit}</span>) : <span className="text-[10px] text-slate-400">لا توجد أرصدة مسجلة</span>}</div> : <p className="mt-2 text-[10px] text-slate-400">اختر مخزنًا لعرض الرصيد حسب الوحدة</p>}</div> : <div key={label} className="flex min-w-[132px] flex-1 items-center gap-2 rounded-xl bg-[#f7fbfc] px-3 py-2"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-4 w-4" /></span><div className="min-w-0"><p className="truncate text-[10px] font-bold text-slate-400">{label}</p><p className="text-base font-black text-[#102a43]">{value}</p></div></div>)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows } from "../client/src/lib/inventoryExport";
+import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse } from "../client/src/lib/inventoryExport";
 
 describe("تصدير بيانات المخزون", () => {
   const items = [{ code: "A-1", name: "صنف تجريبي", category: "مكتبي", unit: "قطعة", currentStock: 4, reorderLevel: 1, unitPrice: 12.5, imageUrl: "https://example.com/item.png" }];
@@ -12,6 +12,24 @@ describe("تصدير بيانات المخزون", () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ code: "A-1", currentStock: 4 });
+  });
+
+  it("يستخدم رصيد المخزن المختار للتقرير بدل إجمالي المخازن المتاحة", () => {
+    const selectedWarehouseStocks = [{ id: 1, currentStock: "210.000" }];
+    const allWarehouseStocks = [{ id: 1, currentStock: "420.000" }];
+
+    expect(mapInventoryReportStocks(7, selectedWarehouseStocks, allWarehouseStocks).get(1)).toBe(210);
+    expect(mapInventoryReportStocks(null, selectedWarehouseStocks, allWarehouseStocks).get(1)).toBe(420);
+  });
+
+  it("يفضل سجل الصنف الذي له رصيد في المخزن المختار قبل توحيد الكود", () => {
+    const rows = prioritizeInventoryRowsForWarehouse(
+      [{ id: 1, warehouseId: 8 }, { id: 2, warehouseId: 7 }],
+      7,
+      new Set([1]),
+    );
+
+    expect(rows.map(row => row.id)).toEqual([1, 2]);
   });
 
   it("يبني صف Excel بالسعر وقيمة المخزون ورابط الصورة", () => {
