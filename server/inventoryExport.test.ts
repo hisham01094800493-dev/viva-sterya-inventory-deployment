@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse } from "../client/src/lib/inventoryExport";
+import { buildInventoryExportRows, buildInventoryPdfRows, consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, resolveInventoryReportStock } from "../client/src/lib/inventoryExport";
 
 describe("تصدير بيانات المخزون", () => {
   const items = [{ code: "A-1", name: "صنف تجريبي", category: "مكتبي", unit: "قطعة", currentStock: 4, reorderLevel: 1, unitPrice: 12.5, imageUrl: "https://example.com/item.png" }];
@@ -30,6 +30,14 @@ describe("تصدير بيانات المخزون", () => {
     );
 
     expect(rows.map(row => row.id)).toEqual([1, 2]);
+  });
+
+  it("يحافظ على الرصيد المخزن عند غياب سجل المخزن ولا يستبدل الصفر الصريح", () => {
+    const stocks = new Map([[10, 0]]);
+
+    expect(resolveInventoryReportStock({ id: 10, warehouseId: 7, currentStock: 9 }, 7, stocks)).toBe(0);
+    expect(resolveInventoryReportStock({ id: 11, warehouseId: 7, currentStock: 674.4 }, 7, stocks)).toBe(674.4);
+    expect(resolveInventoryReportStock({ id: 12, warehouseId: 8, currentStock: 15 }, 7, stocks)).toBe(0);
   });
 
   it("يبني صف Excel بالسعر وقيمة المخزون ورابط الصورة", () => {

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
+import { consolidateInventoryRows, mapInventoryReportStocks, prioritizeInventoryRowsForWarehouse, resolveInventoryReportStock, sortInventoryRowsByCategory, type InventoryExportItem } from "@/lib/inventoryExport";
 import { buildInventoryPdf, buildMovementPdf, buildInventoryUnitBalanceSummary, configureArabicPdf, drawReportHeader, drawReportFooter, getArabicPdfFont, shapeArabic, PDF_THEME, downloadInventoryExcel as downloadInventoryExcelFile, downloadInventoryPdf as downloadInventoryPdfFile, downloadMovementExcel, downloadMovementPdf, loadExcelJs, loadPdfTools, inventoryExportColumns, movementExportColumns, movementPdfExportColumns, type ExportColumnKey, type MovementExportItem } from "@/lib/inventoryExportFiles";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "@/lib/inventoryExportRuntime";
 import { trpc } from "@/lib/trpc";
@@ -445,7 +445,7 @@ export default function ReportsPage() {
       balanceWarehouseId,
       new Set(stockByItemId.keys()),
     );
-    return consolidateInventoryRows(reportItems.map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: stockByItemId.get(item.id) ?? 0, reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) })));
+    return consolidateInventoryRows(reportItems.map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: resolveInventoryReportStock(item, balanceWarehouseId, stockByItemId), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) })));
   }, [items.data, warehouseBalanceRows.data, inventoryReportStocks.data, balanceWarehouseId, appliedReportFilters]);
   const filteredAdditions = reportDataset.data?.additions ?? [];
   const filteredDisbursements = reportDataset.data?.disbursements ?? [];

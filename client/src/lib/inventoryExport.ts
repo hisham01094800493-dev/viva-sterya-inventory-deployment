@@ -20,6 +20,18 @@ export function mapInventoryReportStocks(
   return new Map((rows ?? []).map(row => [row.id, Number(row.currentStock ?? 0)]));
 }
 
+export function resolveInventoryReportStock(
+  item: { id: number; warehouseId?: number | null; currentStock?: unknown },
+  selectedWarehouseId: number | null | undefined,
+  stockByItemId: ReadonlyMap<number, number>,
+) {
+  if (stockByItemId.has(item.id)) return stockByItemId.get(item.id) ?? 0;
+  if (selectedWarehouseId == null || item.warehouseId === selectedWarehouseId) {
+    return Number(item.currentStock ?? 0);
+  }
+  return 0;
+}
+
 export function prioritizeInventoryRowsForWarehouse<T extends { id: number; warehouseId?: number | null }>(
   items: T[],
   selectedWarehouseId: number | null | undefined,
