@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildItemCardMovementRows } from "../client/src/lib/inventoryExportFiles";
 import {
   resolveItemCardCurrentStock,
+  resolveItemCardMovementProjectId,
   resolveItemListCurrentStocks,
 } from "./db";
 import { resolveItemListMovementTotals } from "./itemListMovementTotals";
@@ -42,6 +43,22 @@ describe("رصيد كارت الصنف", () => {
     );
 
     expect(item?.currentStock).toBe("1.000");
+  });
+
+  it("يعرض تقرير القائمة أرصدة المخازن المصرح بها بدل الرصيد التجميعي القديم", () => {
+    const items = [{ id: 180002, name: "فانة تكييف", currentStock: "420.000" }];
+    const balances = [
+      { itemId: 180002, warehouseId: 7, currentStock: "100.000" },
+      { itemId: 180002, warehouseId: 8, currentStock: "110.000" },
+    ];
+
+    expect(resolveItemListCurrentStocks(items, balances, [7])[0]?.currentStock).toBe("100.000");
+    expect(resolveItemListCurrentStocks(items, balances)[0]?.currentStock).toBe("210.000");
+  });
+
+  it("يحصر حركات البطاقة بمشروع الصنف عند غياب نطاق مشروع من الطلب", () => {
+    expect(resolveItemCardMovementProjectId(undefined, 8)).toBe(8);
+    expect(resolveItemCardMovementProjectId(9, 8)).toBe(9);
   });
 
   it("يعرض وارد كل صنف من سطره في الإذن لا من إجمالي الإذن", () => {

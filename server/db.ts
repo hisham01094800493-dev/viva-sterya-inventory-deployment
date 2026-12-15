@@ -1186,39 +1186,56 @@ async function nextItemCode(tx: any, warehouseId?: number | null, projectId?: nu
 export async function listItems(
   search?: string,
   warehouseId?: number,
-  projectId?: number | null
+  projectId?: number | null,
+  allowedWarehouseIds: number[] = []
 ) {
   const db = await requireDb();
   const normalizedSearch = search?.trim();
   const projectCondition =
     projectId == null ? undefined : eq(items.projectId, projectId);
-  if (!normalizedSearch) {
-    const conditions = [];
-    if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
-    if (projectCondition) conditions.push(projectCondition);
-    return db
-      .select()
-      .from(items)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(items.updatedAt));
-  }
-
-  const pattern = `%${normalizedSearch}%`;
+  const pattern = normalizedSearch ? `%${normalizedSearch}%` : undefined;
   const conditions = [
-    or(
-      like(items.code, pattern),
-      like(items.name, pattern),
-      like(items.tone, pattern),
-      like(items.specGroupKey, pattern)
-    ),
-  ];
-  if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
-  if (projectCondition) conditions.push(projectCondition);
-  return db
+    pattern
+      ? or(
+          like(items.code, pattern),
+          like(items.name, pattern),
+          like(items.tone, pattern),
+          like(items.specGroupKey, pattern)
+        )
+      : undefined,
+    warehouseId ? eq(items.warehouseId, warehouseId) : undefined,
+    projectCondition,
+  ].filter(Boolean);
+  const itemRows = await db
     .select()
     .from(items)
-    .where(and(...conditions))
+    .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(items.updatedAt));
+  if (!itemRows.length) return itemRows;
+
+  const effectiveWarehouseIds = warehouseId
+    ? [warehouseId]
+    : allowedWarehouseIds;
+  const balanceConditions = [
+    inArray(itemWarehouseBalances.itemId, itemRows.map(item => item.id)),
+    effectiveWarehouseIds.length
+      ? inArray(itemWarehouseBalances.warehouseId, effectiveWarehouseIds)
+      : undefined,
+  ].filter(Boolean);
+  const warehouseBalanceRows = await db
+    .select({
+      itemId: itemWarehouseBalances.itemId,
+      warehouseId: itemWarehouseBalances.warehouseId,
+      currentStock: itemWarehouseBalances.currentStock,
+    })
+    .from(itemWarehouseBalances)
+    .where(and(...balanceConditions));
+
+  return resolveItemListCurrentStocks(
+    itemRows,
+    warehouseBalanceRows,
+    effectiveWarehouseIds
+  );
 }
 
 export async function renameWarehouseItemCategory(input: {
@@ -1754,6 +1771,12 @@ export function dedupeItemCardReturns<T extends ItemCardReturnRow>(rows: T[]): T
 export function isAccountOnlyDisbursement(row: { eznNum?: string | number | null } | null | undefined) {
   return String(row?.eznNum ?? "").trim() === "18";
 }
+export function resolveItemCardMovementProjectId(
+  projectId: number | null | undefined,
+  itemProjectId: number | null | undefined
+) {
+  return projectId ?? itemProjectId ?? null;
+}
 export async function getItemCard(
   itemId: number,
   allowedWarehouseIds: number[] = [],
@@ -1772,15 +1795,16 @@ export async function getItemCard(
     .limit(1);
   const item = itemRows[0];
   if (!item) return undefined;
+  const movementProjectId = resolveItemCardMovementProjectId(projectId, item.projectId);
   const additionWhere = and(
     eq(additions.itemCode, item.code),
     allowedWarehouseIds.length ? inArray(additions.warehouseId, allowedWarehouseIds) : undefined,
-    projectId != null ? eq(additions.projectId, projectId) : undefined
+    movementProjectId != null ? eq(additions.projectId, movementProjectId) : undefined
   );
   const disbursementWhere = and(
     eq(disbursements.itemCode, item.code),
     allowedWarehouseIds.length ? inArray(disbursements.warehouseId, allowedWarehouseIds) : undefined,
-    projectId != null ? eq(disbursements.projectId, projectId) : undefined
+    movementProjectId != null ? eq(disbursements.projectId, movementProjectId) : undefined
   );
   const transferWhere = and(
     eq(transfers.itemCode, item.code),
@@ -1790,7 +1814,7 @@ export async function getItemCard(
           inArray(transfers.toWarehouseId, allowedWarehouseIds)
         )
       : undefined,
-    projectId != null ? eq(transfers.projectId, projectId) : undefined
+    movementProjectId != null ? eq(transfers.projectId, movementProjectId) : undefined
   );
   const [additionRows, disbursementRows, transferRows, balanceRows] = await Promise.all([
     db
@@ -4379,17 +4403,19 @@ export async function getReportDataset(
       })
       .from(transfers)
       .where(
-        allowedWarehouseIds.length
-          ? and(
-              inArray(transfers.transferType, reportReturnTypes),
-              or(
-                inArray(transfers.fromWarehouseId, allowedWarehouseIds),
-                inArray(transfers.toWarehouseId, allowedWarehouseIds)
+        and(
+          allowedWarehouseIds.length
+            ? and(
+                inArray(transfers.transferType, reportReturnTypes),
+                or(
+                  inArray(transfers.fromWarehouseId, allowedWarehouseIds),
+                  inArray(transfers.toWarehouseId, allowedWarehouseIds)
+                )
               )
-            )
-          : inArray(transfers.transferType, reportReturnTypes),
+            : inArray(transfers.transferType, reportReturnTypes),
           projectId != null ? eq(transfers.projectId, projectId) : undefined,
           visibleMovementCondition(transfers, "transfer")
+        )
       )
       .groupBy(transfers.itemCode),
   ]);

@@ -512,7 +512,21 @@ export const appRouter = router({
   items: router({
     list: permissionProcedure("inventory")
       .input(z.object({ search: z.string().optional(), warehouseId: z.number().int().positive().optional() }).optional())
-      .query(async ({ ctx, input }) => { const permissions = await safe(() => getUserPermissionSettings(ctx.user.id, ctx.user.role)); if (input?.warehouseId && !canViewWarehouse(permissions.allowedWarehouseIds, input.warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية رؤية هذا المخزن" }); const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); const rows = await safe(() => input?.warehouseId ? listItems(input.search, input.warehouseId, scope.projectId) : listItems(input?.search, undefined, scope.projectId)); return permissions.allowedWarehouseIds.length ? rows.filter(row => canViewWarehouse(permissions.allowedWarehouseIds, row.warehouseId)) : rows; }),
+      .query(async ({ ctx, input }) => {
+        const permissions = await safe(() => getUserPermissionSettings(ctx.user.id, ctx.user.role));
+        if (input?.warehouseId && !canViewWarehouse(permissions.allowedWarehouseIds, input.warehouseId))
+          throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية رؤية هذا المخزن" });
+        const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
+        const rows = await safe(() => listItems(
+          input?.search,
+          input?.warehouseId,
+          scope.projectId,
+          permissions.allowedWarehouseIds
+        ));
+        return permissions.allowedWarehouseIds.length
+          ? rows.filter(row => canViewWarehouse(permissions.allowedWarehouseIds, row.warehouseId))
+          : rows;
+      }),
     warehouseStocks: permissionProcedure("inventory")
       .input(z.object({ warehouseId: z.number().int().positive() }))
       .query(async ({ ctx, input }) => {

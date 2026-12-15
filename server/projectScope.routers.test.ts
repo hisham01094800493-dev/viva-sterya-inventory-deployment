@@ -104,7 +104,7 @@ describe("project scoping in inventory reads", () => {
     const caller = appRouter.createCaller(createContext());
     await caller.items.list({ search: "bolt" });
 
-    expect(listItems).toHaveBeenCalledWith("bolt", undefined, 9);
+    expect(listItems).toHaveBeenCalledWith("bolt", undefined, 9, []);
   });
 
   it("scopes the warehouse list to the active project", async () => {
@@ -158,7 +158,7 @@ describe("project scoping in inventory reads", () => {
     const caller = appRouter.createCaller(createContext());
     await caller.items.list({ search: "bolt" });
 
-    expect(listItems).toHaveBeenCalledWith("bolt", undefined, null);
+    expect(listItems).toHaveBeenCalledWith("bolt", undefined, null, []);
   });
 
   it("scopes report dataset and audit to the active project", async () => {
