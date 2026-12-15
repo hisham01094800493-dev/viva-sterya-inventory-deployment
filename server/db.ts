@@ -3258,6 +3258,13 @@ function visibleMovementCondition(
     not(like(sql`COALESCE(${table.clientRequestId}, '')`, `cancel-${type}-%`)),
     // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
     not(like(sql`COALESCE(${table.eznNum}, '')`, "%-REV-%")),
+    // الإذن الأصلي الملغى يبقى للتدقيق، لكنه لا يظهر في التشغيل أو التقارير.
+    not(sql`EXISTS (
+      SELECT 1 FROM audit_logs al
+      WHERE al.action = 'cancel_movement'
+        AND al.entity = ${type}
+        AND al.entity_id = CAST(${table.id} AS CHAR)
+    )`),
   );
 }
 
