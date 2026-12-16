@@ -1096,15 +1096,23 @@ function MovementPage({ kind, preset }: { kind: MovementKind; preset?: "returnsT
   // this prevents React Query from reusing the previous project's rows.
   const movementProjectReady = !movementActiveProjectState.projectsAvailable
     || Boolean(movementActiveProjectId && !movementActiveProjectState.isSwitching);
-  const additions = trpc.additions.listPaged.useQuery(additionsPageInput, { enabled: kind === "additions" && movementProjectReady });
-  const disbursements = trpc.disbursements.listPaged.useQuery(disbursementsPageInput, { enabled: kind === "disbursements" && movementProjectReady });
-  const transfers = trpc.transfers.listPaged.useQuery(transfersPageInput, { enabled: kind === "transfers" && movementProjectReady });
+  const movementQueryOptions = {
+    placeholderData: (previousData: any) => previousData,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 4000),
+  };
+  const additions = trpc.additions.listPaged.useQuery(additionsPageInput, { ...movementQueryOptions, enabled: kind === "additions" && movementProjectReady });
+  const disbursements = trpc.disbursements.listPaged.useQuery(disbursementsPageInput, { ...movementQueryOptions, enabled: kind === "disbursements" && movementProjectReady });
+  const transfers = trpc.transfers.listPaged.useQuery(transfersPageInput, { ...movementQueryOptions, enabled: kind === "transfers" && movementProjectReady });
   const utils = trpc.useUtils(); const cancelAddition = trpc.additions.cancel.useMutation(); const cancelDisbursement = trpc.disbursements.cancel.useMutation(); const cancelTransfer = trpc.transfers.cancel.useMutation();
   const permissions = trpc.permissions.mine.useQuery();
   const preferences = trpc.preferences.get.useQuery();
   const updatePreferences = trpc.preferences.update.useMutation({ onSuccess: () => toast.success("تم حفظ ترتيب الأعمدة لهذا المستخدم"), onError: () => toast.error("تعذر حفظ ترتيب الأعمدة") });
   const activeQuery = kind === "additions" ? additions : kind === "disbursements" ? disbursements : transfers;
-  const query = shouldShowMovementPageSkeleton(activeQuery.isFetching) ? { ...activeQuery, data: undefined } : activeQuery;
+  // Keep the current page visible while the next page is loading. This avoids
+  // replacing a working table with a generic error state during a transient
+  // request failure or a slow mobile connection.
+  const query = activeQuery;
   const permitDetails = trpc.reports.permitDetails.useQuery({ permitNumber: selectedPermit || "__none__" }, { enabled: Boolean(selectedPermit) });
   const rows = useMemo(() => ((query.data?.rows ?? []).filter(row => Boolean(row && typeof row === "object"))) as MovementRow[], [query.data]);
   const cancellationAudits = trpc.governance.movementCancellations.useQuery(undefined, { enabled: user?.role === "admin" });
@@ -1148,15 +1156,18 @@ function MovementPage({ kind, preset }: { kind: MovementKind; preset?: "returnsT
   }
   async function loadAllFilteredRows() {
     const rowsForExport: MovementRow[] = [];
+    const exportPageSize = 50;
     let nextPage = 1;
-    while (nextPage <= pageCount) {
+    let exportPageCount = 1;
+    while (nextPage <= exportPageCount) {
       const result = kind === "additions"
-        ? await utils.additions.listPaged.fetch({ ...additionsPageInput, page: nextPage, pageSize: 100 })
+        ? await utils.additions.listPaged.fetch({ ...additionsPageInput, page: nextPage, pageSize: exportPageSize })
         : kind === "disbursements"
-          ? await utils.disbursements.listPaged.fetch({ ...disbursementsPageInput, page: nextPage, pageSize: 100 })
-          : await utils.transfers.listPaged.fetch({ ...transfersPageInput, page: nextPage, pageSize: 100 });
+          ? await utils.disbursements.listPaged.fetch({ ...disbursementsPageInput, page: nextPage, pageSize: exportPageSize })
+          : await utils.transfers.listPaged.fetch({ ...transfersPageInput, page: nextPage, pageSize: exportPageSize });
       rowsForExport.push(...(result.rows as MovementRow[]));
-      if (nextPage >= result.pageCount) break;
+      exportPageCount = Math.max(1, Number(result.pageCount ?? 1));
+      if (nextPage >= exportPageCount || !result.rows.length) break;
       nextPage += 1;
     }
     return rowsForExport;
