@@ -3295,21 +3295,12 @@ function movementCancellationNote(type: string, id: number, permit: string, reas
 // الحركة الأصلية أو قيدها العكسي في القوائم والتقارير والأرصدة.
 function visibleMovementCondition(
   table: typeof additions | typeof disbursements | typeof transfers,
-  type: "addition" | "disbursement" | "transfer",
+  type: "addition" | "disbursement" | "transfer"
 ) {
-  return and(
-    // clientRequestId ورقم الإذن قد يكونان NULL في البيانات القديمة.
-    not(like(sql`COALESCE(${table.clientRequestId}, '')`, `cancel-${type}-%`)),
-    // توافق مع القيود العكسية القديمة التي لم يكن لها clientRequestId.
-    not(like(sql`COALESCE(${table.eznNum}, '')`, "%-REV-%")),
-    // الإذن الأصلي الملغى يبقى للتدقيق، لكنه لا يظهر في التشغيل أو التقارير.
-    not(sql`EXISTS (
-      SELECT 1 FROM audit_logs al
-      WHERE al.action = 'cancel_movement'
-        AND al.entity = ${type}
-        AND al.entity_id = CAST(${table.id} AS CHAR)
-    )`),
-  );
+  // بطلب المستخدم تظهر كل الحركات، بما فيها الأذونات الملغاة والقيود
+  // العكسية، كما هي محفوظة في قاعدة البيانات. لا نحذف السجلات ولا نغير
+  // الأرصدة؛ هذا الشرط المحايد يحافظ على بنية الاستعلامات الحالية فقط.
+  return sql`1 = 1`;
 }
 
 async function assertMovementNotCanceled(tx: any, type: "addition" | "disbursement" | "transfer", id: number) {
@@ -3952,7 +3943,7 @@ export async function listTransfers(
   projectId?: number | null
 ) {
   const db = await requireDb();
-  const conditions = [visibleMovementCondition(transfers, "transfer")];
+  const conditions: any[] = [visibleMovementCondition(transfers, "transfer")];
   if (allowedWarehouseIds.length)
     conditions.push(
       or(
