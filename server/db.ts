@@ -3388,6 +3388,47 @@ export async function deleteAddition(_id: number): Promise<never> {
   throw new InventoryError("BAD_REQUEST", "الحذف المباشر للحركات متوقف؛ استخدم الإلغاء الموثق مع السبب");
 }
 
+/**
+ * حذف نهائي لحركة أُلغيت مسبقًا.
+ *
+ * الإلغاء الموثق أنشأ قيدًا عكسيًا، لذلك حذف السجلين معًا لا يغير الرصيد
+ * الصافي. نتحقق أولًا من وجود سجل الإلغاء والقيد العكسي، ثم نحذفهما داخل
+ * transaction واحدة مع سجلات التدقيق المرتبطة بهما.
+ */
+export async function permanentlyDeleteCanceledMovement(
+  type: "addition" | "disbursement" | "transfer",
+  id: number,
+) {
+  const db = await requireDb();
+  const table = type === "addition" ? additions : type === "disbursement" ? disbursements : transfers;
+  const reversalPrefix = `cancel-${type}-${id}`;
+  return db.transaction(async (tx: any) => {
+    const originalRows = await tx.select().from(table).where(eq(table.id, id)).limit(1).for("update");
+    const original = originalRows[0];
+    if (!original) throw new InventoryError("NOT_FOUND", "الحركة الأصلية غير موجودة");
+
+    const cancellationRows = await tx
+      .select({ id: auditLogs.id })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "cancel_movement"), eq(auditLogs.entity, type), eq(auditLogs.entityId, String(id))))
+      .limit(1);
+    if (!cancellationRows[0]) throw new InventoryError("CONFLICT", "لا يمكن الحذف النهائي إلا لحركة ملغاة موثقًا");
+
+    const reversalRows = await tx
+      .select()
+      .from(table)
+      .where(eq(table.clientRequestId, reversalPrefix))
+      .for("update");
+    if (!reversalRows.length) throw new InventoryError("CONFLICT", "القيد العكسي المرتبط بالحركة غير موجود؛ أوقفنا الحذف لحماية الرصيد");
+
+    const ids = [id, ...reversalRows.map((row: any) => Number(row.id))];
+    const imageKeys = [original.documentImageKey, ...reversalRows.map((row: any) => row.documentImageKey)].filter(Boolean);
+    await tx.delete(auditLogs).where(and(eq(auditLogs.entity, type), inArray(auditLogs.entityId, ids.map(String))));
+    await tx.delete(table).where(inArray(table.id, ids));
+    return { type, originalId: id, deletedIds: ids, imageKeys };
+  });
+}
+
 export async function listDisbursements(
   limit = 500,
   allowedWarehouseIds: number[] = [],

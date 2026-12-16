@@ -16,6 +16,7 @@ import {
   cancelAddition,
   cancelDisbursement,
   cancelTransfer,
+  permanentlyDeleteCanceledMovement,
   undoDeletedMovement,
   undoUpdatedMovement,
   getMovementSnapshot,
@@ -648,6 +649,7 @@ export const appRouter = router({
       return result;
     }),
     cancel: adminProcedure.input(cancelMovementInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("addition", input.id, scope.projectId); const result = await safe(() => cancelAddition({ ...input, userId: ctx.user.id, userName: ctx.user.name })); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "cancel_movement", entity: "addition", entityId: input.id, details: { projectId: scope.projectId, reason: input.reason ?? null } }); return result; }),
+    permanentlyDeleteCanceled: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("addition", input.id, scope.projectId); const result = await safe(() => permanentlyDeleteCanceledMovement("addition", input.id)); for (const imageKey of result.imageKeys) { try { await storageDelete(imageKey); } catch (error) { console.warn("[Storage] Failed to delete permanently deleted addition image:", error); } } return result; }),
   }),
 
   disbursements: router({
@@ -682,6 +684,7 @@ export const appRouter = router({
       return result;
     }),
     cancel: adminProcedure.input(cancelMovementInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("disbursement", input.id, scope.projectId); const result = await safe(() => cancelDisbursement({ ...input, userId: ctx.user.id, userName: ctx.user.name })); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "cancel_movement", entity: "disbursement", entityId: input.id, details: { projectId: scope.projectId, reason: input.reason ?? null } }); return result; }),
+    permanentlyDeleteCanceled: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("disbursement", input.id, scope.projectId); const result = await safe(() => permanentlyDeleteCanceledMovement("disbursement", input.id)); for (const imageKey of result.imageKeys) { try { await storageDelete(imageKey); } catch (error) { console.warn("[Storage] Failed to delete permanently deleted disbursement image:", error); } } return result; }),
   }),
 
   transfers: router({
@@ -706,6 +709,7 @@ export const appRouter = router({
       return result;
     }),
     cancel: adminProcedure.input(cancelMovementInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("transfer", input.id, scope.projectId); const result = await safe(() => cancelTransfer({ ...input, userId: ctx.user.id, userName: ctx.user.name })); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "cancel_movement", entity: "transfer", entityId: input.id, details: { projectId: scope.projectId, reason: input.reason ?? null } }); return result; }),
+    permanentlyDeleteCanceled: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertMovementInProject("transfer", input.id, scope.projectId); const result = await safe(() => permanentlyDeleteCanceledMovement("transfer", input.id)); for (const imageKey of result.imageKeys) { try { await storageDelete(imageKey); } catch (error) { console.warn("[Storage] Failed to delete permanently deleted transfer image:", error); } } return result; }),
   }),
 
   reports: router({
