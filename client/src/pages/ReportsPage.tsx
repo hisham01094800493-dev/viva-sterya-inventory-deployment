@@ -455,10 +455,14 @@ export default function ReportsPage() {
     const itemByCode = new Map((items.data ?? []).map(item => [item.code, item]));
     const customerById = new Map((customers.data ?? []).map(customer => [customer.id, customer.name]));
     const enrich = (row: { itemCode: string; quantity: unknown; unitPrice?: unknown; documentImageUrl?: string | null }) => { const item = itemByCode.get(row.itemCode); const unitPrice = Number(row.unitPrice ?? item?.unitPrice ?? 0); return { unitPrice, totalValue: Number((Number(row.quantity) * unitPrice).toFixed(2)), imageUrl: item?.imageUrl, documentImageUrl: row.documentImageUrl ?? null }; };
+    const getMovementItemName = (row: { itemCode: string; itemName?: string | null }) => {
+      const movementName = row.itemName?.trim();
+      return movementName || itemByCode.get(row.itemCode)?.name || row.itemCode;
+    };
     return [
-      ...filteredAdditions.map(row => ({ id: row.id, itemName: itemByCode.get(row.itemCode)?.name || row.itemCode, type: `توريد من: ${row.supplier || row.store || defaultSupplierName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: itemByCode.get(row.itemCode)?.name || row.itemCode, ...enrich(row) })),
-      ...filteredDisbursements.map(row => ({ id: row.id, itemName: itemByCode.get(row.itemCode)?.name || row.itemCode, type: `صرف إلى: ${customerById.get(row.customerId ?? 0) || row.destination || row.store || defaultCustomerName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: itemByCode.get(row.itemCode)?.name || row.itemCode, ...enrich(row) })),
-      ...filteredTransfers.map(row => ({ id: row.id, itemName: itemByCode.get(row.itemCode)?.name || row.itemCode, type: `تحويل داخلي إلى: ${row.toStore || defaultCustomerName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: itemByCode.get(row.itemCode)?.name || row.itemCode, ...enrich(row) })),
+      ...filteredAdditions.map(row => ({ id: row.id, itemName: getMovementItemName(row), type: `توريد من: ${row.supplier || row.store || defaultSupplierName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: getMovementItemName(row), ...enrich(row) })),
+      ...filteredDisbursements.map(row => ({ id: row.id, itemName: getMovementItemName(row), type: `صرف إلى: ${customerById.get(row.customerId ?? 0) || row.destination || row.store || defaultCustomerName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: getMovementItemName(row), ...enrich(row) })),
+      ...filteredTransfers.map(row => ({ id: row.id, itemName: getMovementItemName(row), type: `تحويل داخلي إلى: ${row.toStore || defaultCustomerName}` as const, date: dateOnly(row.date), eznNum: row.eznNum, itemCode: row.itemCode, quantity: Number(row.quantity), detail: getMovementItemName(row), ...enrich(row) })),
     ].sort((a, b) => b.id - a.id);
   }, [items.data, customers.data, filteredAdditions, filteredDisbursements, filteredTransfers, defaultSupplierName, defaultCustomerName]);
 
