@@ -112,6 +112,18 @@ export function shouldBlockOperationalScreen(input: {
   return input.resolved.project === null;
 }
 
+/** يحدد متى يجوز لشاشات الحركات إرسال استعلام القراءة. */
+export function isMovementProjectReady(input: {
+  projectsAvailable: boolean;
+  isLoading: boolean;
+  isSwitching: boolean;
+  activeProjectId: number | null;
+}) {
+  if (input.isLoading || input.isSwitching) return false;
+  if (!input.projectsAvailable) return true;
+  return input.activeProjectId != null;
+}
+
 /** وصف قصير لحالة المشروع يُستخدم في الشريط العلوي. */
 export function projectStatusLabel(resolved: ResolvedActiveProject) {
   if (resolved.project) return projectLabel(resolved.project);

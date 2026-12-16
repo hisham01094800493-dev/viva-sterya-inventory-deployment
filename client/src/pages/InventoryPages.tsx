@@ -14,7 +14,7 @@ import { trpc } from "@/lib/trpc";
 import { formatItemDisplayName, formatItemSpecLabel, ITEM_TYPE_LABELS, type ItemType } from "@shared/itemSpec";
 import { DisbursementBalancePreview, DisbursementBatchDialog } from "@/components/DisbursementControls";
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
-import { projectLabel } from "@/lib/projectSelection";
+import { isMovementProjectReady, projectLabel } from "@/lib/projectSelection";
 import { withReportProject, withReportProjectFile } from "@/pages/ReportsPage";
 import { RAILWAY_APP_ICON_OPTIONS, resolveCompanyLogoUrl } from "@/lib/brandAssets";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -1094,8 +1094,12 @@ function MovementPage({ kind, preset }: { kind: MovementKind; preset?: "returnsT
   // id is intentionally not part of these query inputs. Pause movement reads
   // while switching, then re-enable them only after the new project is ready;
   // this prevents React Query from reusing the previous project's rows.
-  const movementProjectReady = !movementActiveProjectState.projectsAvailable
-    || Boolean(movementActiveProjectId && !movementActiveProjectState.isSwitching);
+  const movementProjectReady = isMovementProjectReady({
+    projectsAvailable: movementActiveProjectState.projectsAvailable,
+    isLoading: movementActiveProjectState.isLoading,
+    isSwitching: movementActiveProjectState.isSwitching,
+    activeProjectId: movementActiveProjectId,
+  });
   const movementQueryOptions = {
     placeholderData: (previousData: any) => previousData,
     retry: 2,

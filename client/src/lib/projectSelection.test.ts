@@ -7,6 +7,7 @@ import {
   resolveActiveProject,
   selectableProjects,
   shouldBlockOperationalScreen,
+  isMovementProjectReady,
   type ProjectOption,
 } from "./projectSelection";
 
@@ -149,5 +150,21 @@ describe("تسميات المشروع", () => {
     expect(projectStatusLabel({ project: main, needsExplicitSelection: false, autoSelectId: null })).toBe("مشروع جديد");
     expect(projectStatusLabel({ project: null, needsExplicitSelection: true, autoSelectId: null })).toBe("اختر مشروعًا");
     expect(projectStatusLabel({ project: null, needsExplicitSelection: false, autoSelectId: null })).toBe("لا يوجد مشروع مخصص");
+  });
+});
+
+describe("isMovementProjectReady", () => {
+  it("ينتظر أثناء تحميل حالة المشروع أو تبديله", () => {
+    expect(isMovementProjectReady({ projectsAvailable: true, isLoading: true, isSwitching: false, activeProjectId: 1 })).toBe(false);
+    expect(isMovementProjectReady({ projectsAvailable: true, isLoading: false, isSwitching: true, activeProjectId: 1 })).toBe(false);
+  });
+
+  it("يسمح بالقراءة القديمة إذا كانت طبقة المشاريع غير متاحة", () => {
+    expect(isMovementProjectReady({ projectsAvailable: false, isLoading: false, isSwitching: false, activeProjectId: null })).toBe(true);
+  });
+
+  it("لا يرسل استعلامًا مقيّدًا قبل حل المشروع النشط", () => {
+    expect(isMovementProjectReady({ projectsAvailable: true, isLoading: false, isSwitching: false, activeProjectId: null })).toBe(false);
+    expect(isMovementProjectReady({ projectsAvailable: true, isLoading: false, isSwitching: false, activeProjectId: 7 })).toBe(true);
   });
 });
