@@ -138,6 +138,24 @@ async function getItemForUpdate(tx: any, code: string, projectId?: number | null
   return item;
 }
 
+async function getItemForCancellation(tx: any, code: string, projectId?: number | null) {
+  try {
+    return await getItemForUpdate(tx, code, projectId);
+  } catch (error) {
+    if (!(error instanceof InventoryError) || error.kind !== "NOT_FOUND") throw error;
+    // توافق رجعي للأذونات القديمة: لا نستخدم صنفًا من مشروع آخر إلا إذا كان
+    // الكود فريدًا تمامًا، حتى لا يتأثر رصيد مشروع غير مقصود.
+    const fallbackRows = await tx
+      .select()
+      .from(items)
+      .where(eq(items.code, code))
+      .limit(2)
+      .for("update");
+    if (fallbackRows.length === 1) return fallbackRows[0];
+    throw error;
+  }
+}
+
 async function getItemByIdForUpdate(tx: any, id: number) {
   const rows = await tx
     .select()
@@ -3343,7 +3361,7 @@ export async function cancelAddition(input: { id: number; reason: string } & Mov
     const addition = rows[0];
     if (!addition) throw new InventoryError("NOT_FOUND", "سجل الإضافة غير موجود");
     await assertMovementNotCanceled(tx, "addition", input.id);
-    const item = await getItemForUpdate(tx, addition.itemCode, addition.projectId);
+    const item = await getItemForCancellation(tx, addition.itemCode, addition.projectId);
     const warehouse = await resolveWarehouseId(
       tx,
       addition.warehouseId,
@@ -3928,7 +3946,7 @@ export async function cancelDisbursement(input: { id: number; reason: string } &
     const disbursement = rows[0];
     if (!disbursement) throw new InventoryError("NOT_FOUND", "سجل الصرف غير موجود");
     await assertMovementNotCanceled(tx, "disbursement", input.id);
-    const item = await getItemForUpdate(tx, disbursement.itemCode, disbursement.projectId);
+    const item = await getItemForCancellation(tx, disbursement.itemCode, disbursement.projectId);
     const quantity = toScaled(disbursement.quantity);
     const stockBefore = toScaled(item.currentStock);
     const warehouse = await resolveWarehouseId(
@@ -5008,7 +5026,7 @@ export async function cancelTransfer(input: { id: number; reason: string } & Mov
     const transfer = rows[0];
     if (!transfer) throw new InventoryError("NOT_FOUND", "سجل التحويل غير موجود");
     await assertMovementNotCanceled(tx, "transfer", input.id);
-    const item = await getItemForUpdate(tx, transfer.itemCode, transfer.projectId);
+    const item = await getItemForCancellation(tx, transfer.itemCode, transfer.projectId);
     const quantity = toScaled(transfer.quantity);
     const stockBefore = toScaled(item.currentStock);
     if (transfer.fromWarehouseId || transfer.toWarehouseId || isInternalTransfer(transfer.transferType) || isReturnTransfer(transfer.transferType)) {
