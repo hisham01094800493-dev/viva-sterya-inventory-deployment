@@ -138,7 +138,12 @@ async function getItemForUpdate(tx: any, code: string, projectId?: number | null
   return item;
 }
 
-async function getItemForCancellation(tx: any, code: string, projectId?: number | null) {
+async function getItemForCancellation(
+  tx: any,
+  code: string,
+  projectId?: number | null,
+  itemName?: string | null
+) {
   try {
     return await getItemForUpdate(tx, code, projectId);
   } catch (error) {
@@ -151,7 +156,30 @@ async function getItemForCancellation(tx: any, code: string, projectId?: number 
       .where(eq(items.code, code))
       .limit(2)
       .for("update");
-    if (fallbackRows.length === 1) return fallbackRows[0];
+    if (fallbackRows.length === 1 && (!itemName?.trim() || fallbackRows[0].name?.trim() === itemName.trim())) {
+      return fallbackRows[0];
+    }
+
+    // إذا تغيّر كود الصنف بعد تسجيل الإذن، نستخدم اسم الإذن القديم فقط إذا
+    // كان الاسم فريدًا داخل المشروع (أو فريدًا على مستوى النظام).
+    const name = itemName?.trim();
+    if (name) {
+      const projectNameRows = await tx
+        .select()
+        .from(items)
+        .where(and(eq(items.name, name), projectId != null ? eq(items.projectId, projectId) : undefined))
+        .limit(2)
+        .for("update");
+      if (projectNameRows.length === 1) return projectNameRows[0];
+
+      const globalNameRows = await tx
+        .select()
+        .from(items)
+        .where(eq(items.name, name))
+        .limit(2)
+        .for("update");
+      if (globalNameRows.length === 1) return globalNameRows[0];
+    }
     throw error;
   }
 }
@@ -3361,7 +3389,7 @@ export async function cancelAddition(input: { id: number; reason: string } & Mov
     const addition = rows[0];
     if (!addition) throw new InventoryError("NOT_FOUND", "سجل الإضافة غير موجود");
     await assertMovementNotCanceled(tx, "addition", input.id);
-    const item = await getItemForCancellation(tx, addition.itemCode, addition.projectId);
+    const item = await getItemForCancellation(tx, addition.itemCode, addition.projectId, addition.itemName);
     const warehouse = await resolveWarehouseId(
       tx,
       addition.warehouseId,
@@ -3946,7 +3974,7 @@ export async function cancelDisbursement(input: { id: number; reason: string } &
     const disbursement = rows[0];
     if (!disbursement) throw new InventoryError("NOT_FOUND", "سجل الصرف غير موجود");
     await assertMovementNotCanceled(tx, "disbursement", input.id);
-    const item = await getItemForCancellation(tx, disbursement.itemCode, disbursement.projectId);
+    const item = await getItemForCancellation(tx, disbursement.itemCode, disbursement.projectId, disbursement.itemName);
     const quantity = toScaled(disbursement.quantity);
     const stockBefore = toScaled(item.currentStock);
     const warehouse = await resolveWarehouseId(
@@ -5026,7 +5054,7 @@ export async function cancelTransfer(input: { id: number; reason: string } & Mov
     const transfer = rows[0];
     if (!transfer) throw new InventoryError("NOT_FOUND", "سجل التحويل غير موجود");
     await assertMovementNotCanceled(tx, "transfer", input.id);
-    const item = await getItemForCancellation(tx, transfer.itemCode, transfer.projectId);
+    const item = await getItemForCancellation(tx, transfer.itemCode, transfer.projectId, transfer.itemName);
     const quantity = toScaled(transfer.quantity);
     const stockBefore = toScaled(item.currentStock);
     if (transfer.fromWarehouseId || transfer.toWarehouseId || isInternalTransfer(transfer.transferType) || isReturnTransfer(transfer.transferType)) {
