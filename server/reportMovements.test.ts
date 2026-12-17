@@ -38,4 +38,28 @@ describe("report movement item names", () => {
 
     expect(rows[0]?.name).toBe("اسم الصنف من جدول المشروع");
   });
+
+  it("groups exported movements by category, then sorts names and dates inside each category", () => {
+    const rows = buildOutboundReturnRows(
+      [],
+      [],
+      [
+        { code: "E-2", name: "لمبة", category: "كهرباء" },
+        { code: "P-1", name: "ماسورة", category: "صحي" },
+        { code: "E-1", name: "كابل", category: "كهرباء" },
+      ],
+      [
+        { id: 1, date: "2026-10-01", eznNum: "1", itemCode: "P-1", itemName: "ماسورة", quantity: 1 },
+        { id: 2, date: "2026-10-02", eznNum: "2", itemCode: "E-2", itemName: "لمبة", quantity: 1 },
+        { id: 3, date: "2026-10-03", eznNum: "3", itemCode: "E-1", itemName: "كابل", quantity: 1 },
+      ],
+    );
+
+    expect(rows.map(row => [row.category, row.name])).toEqual([
+      ["صحي", "ماسورة"],
+      ["كهرباء", "كابل"],
+      ["كهرباء", "لمبة"],
+    ]);
+    expect(rows.slice(1).every(row => row.category === "كهرباء")).toBe(true);
+  });
 });
