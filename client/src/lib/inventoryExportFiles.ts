@@ -368,7 +368,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
 }
 export async function downloadInventoryExcel(rows: InventoryExportItem[], options: { columns?: ExportColumnKey[] } = {}) { const workbook = await buildInventoryExcel(rows, options); const output = await workbook.xlsx.writeBuffer(); downloadBlobFile(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "smart-inventory-stock.xlsx"); }
 
-export async function buildItemCardExcel(card: ItemCardPdfData, options: { movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean } = {}) {
+export async function buildItemCardExcel(card: ItemCardPdfData, options: { movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean } = {}) {
   const ExcelJS = await loadExcelJs(); const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("كارت الصنف", { views: [{ rightToLeft: true }] });
   sheet.addRow([`كارت صنف تفصيلي - ${card.item.name ?? "—"}`]);
@@ -386,7 +386,7 @@ export async function buildItemCardExcel(card: ItemCardPdfData, options: { movem
   rows.forEach(row => { const excelRow = sheet.addRow(columns.map(key => values[key](row))); excelRow.alignment = { vertical: "middle", horizontal: "right", wrapText: true }; excelRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: row.movement === "رصيد أولي" ? "FFE8F2FA" : row.movement === "إضافة" ? "FFE8F7EF" : row.movement === "صرف" ? "FFFFE8ED" : row.movement === "مرتجع" ? "FFFFF7E0" : "FFE8F2FA" } }; });
   const excelTotals = { addition: rows.reduce((sum, row) => sum + row.addition, 0), returned: rows.reduce((sum, row) => sum + row.returned, 0), disbursement: rows.reduce((sum, row) => sum + row.disbursement, 0), totalValue: rows.reduce((sum, row) => sum + row.totalValue, 0) };
   const excelFinalStock = Number(card.item.currentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0); const excelTotalRow = { date: "", detail: "الإجمالي", purpose: "", movement: "", openingStock: null, addition: Number(excelTotals.addition.toFixed(3)), returned: Number(excelTotals.returned.toFixed(3)), disbursement: Number(excelTotals.disbursement.toFixed(3)), runningStock: Number(excelFinalStock.toFixed(3)), unitPrice: 0, totalValue: Number(excelTotals.totalValue.toFixed(2)), permitNumber: "" } as unknown as ItemCardMovementPdfRow;
-  const totalExcelRow = sheet.addRow(columns.map(key => values[key](excelTotalRow))); totalExcelRow.font = { bold: true, color: { argb: "FF102A43" } }; totalExcelRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCEBF0" } }; totalExcelRow.alignment = { vertical: "middle", horizontal: "right", wrapText: true };
+  if (options.includeTotalsRow !== false) { const totalExcelRow = sheet.addRow(columns.map(key => values[key](excelTotalRow))); totalExcelRow.font = { bold: true, color: { argb: "FF102A43" } }; totalExcelRow.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCEBF0" } }; totalExcelRow.alignment = { vertical: "middle", horizontal: "right", wrapText: true }; }
   sheet.getRow(1).font = { name: "Arial", bold: true, size: 16, color: { argb: "FFFFFFFF" } };
   sheet.getRow(1).alignment = { horizontal: "center", vertical: "middle" };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0D4F62" } };
@@ -403,7 +403,7 @@ export async function buildItemCardExcel(card: ItemCardPdfData, options: { movem
   return workbook;
 }
 
-export async function downloadItemCardExcel(card: ItemCardPdfData, options: { movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; fileName?: string } = {}) { const workbook = await buildItemCardExcel(card, options); const output = await workbook.xlsx.writeBuffer(); downloadBlobFile(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), options.fileName ?? `smart-inventory-item-card-${card.item.code ?? "report"}.xlsx`); }
+export async function downloadItemCardExcel(card: ItemCardPdfData, options: { movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean; fileName?: string } = {}) { const workbook = await buildItemCardExcel(card, options); const output = await workbook.xlsx.writeBuffer(); downloadBlobFile(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), options.fileName ?? `smart-inventory-item-card-${card.item.code ?? "report"}.xlsx`); }
 
 async function downloadMovementExcelLegacy(rows: MovementExportItem[], options: { columns?: ExportColumnKey[] } = {}) { const keys = selected(movementExportColumns, options.columns); const ExcelJS = await loadExcelJs(); const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet("حركات المخزون", { views: [{ rightToLeft: true }] }); const defs: Record<string, { header: string; key: string; width: number }> = { type: { header: labels.type, key: "type", width: 14 }, date: { header: labels.date, key: "date", width: 14 }, eznNum: { header: labels.eznNum, key: "eznNum", width: 16 }, itemCode: { header: labels.itemCode, key: "itemCode", width: 16 }, name: { header: labels.name, key: "name", width: 28 }, quantity: { header: labels.quantity, key: "quantity", width: 14 }, additionPurpose: { header: labels.additionPurpose, key: "additionPurpose", width: 28 }, disbursementPurpose: { header: labels.disbursementPurpose, key: "disbursementPurpose", width: 28 }, returnPurpose: { header: labels.returnPurpose, key: "returnPurpose", width: 28 }, detail: { header: labels.detail, key: "detail", width: 24 }, unitPrice: { header: labels.unitPrice, key: "unitPrice", width: 14 }, totalValue: { header: labels.totalValue, key: "totalValue", width: 18 }, image: { header: labels.image, key: "image", width: 15 }, documentImage: { header: labels.documentImage, key: "documentImage", width: 15 } }; sheet.columns = keys.map(key => defs[key]); sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } }; sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0D4F62" } }; for (const row of rows) { const excelRow = sheet.addRow(Object.fromEntries(keys.map(key => [key, key === "totalValue" ? row.totalValue : key === "image" ? (row.imageUrl ? "مضمنة" : "—") : key === "documentImage" ? (row.documentImageUrl ? "مضمنة" : "—") : key === "detail" ? movementDetail(row) : key === "additionPurpose" ? (row.additionPurpose || "—") : key === "disbursementPurpose" ? (formatDisbursementPurpose(row.disbursementPurpose) || "—") : key === "returnPurpose" ? (row.returnPurpose || "—") : row[key as keyof MovementExportItem]]))); for (const imageKey of ["image", "documentImage"] as const) { const url = imageKey === "image" ? row.imageUrl : row.documentImageUrl; if (keys.includes(imageKey) && url) { const asset = await fetchImageAsset(url); if (asset) { const imageId = workbook.addImage({ buffer: asset.buffer, extension: asset.extension }); sheet.addImage(imageId, { tl: { col: keys.indexOf(imageKey), row: excelRow.number - 1 }, ext: { width: 58, height: 58 } }); excelRow.height = 48; } } } } const output = await workbook.xlsx.writeBuffer(); downloadBlobFile(new Blob([output], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "smart-inventory-disbursements-returns.xlsx"); }
 
@@ -794,38 +794,79 @@ export function buildItemCardMovementRows(card: ItemCardPdfData): ItemCardMoveme
   })];
 }
 
-export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean } = {}) {
+export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean } = {}) {
   const { jsPDF, autoTable } = await loadPdfTools();
-  const doc = await configureArabicPdf(new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" }));
+  // كارت الصنف مخصص للطباعة بالطول؛ هذا يوفر عرضًا أفضل للبيان واللزوم.
+  const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
   const itemImageAsset = await fetchImageAsset(card.item.imageUrl);
   const resolvedLogo = await resolveLogo(options.logo);
   const watermarkLogo = options.watermarkEnabled === false ? null : resolvedLogo;
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, `كارت صنف تفصيلي - ${card.item.name}`, resolvedLogo, options.date);
-  if (itemImageAsset) doc.addImage(itemImageAsset.dataUrl, itemImageAsset.extension === "png" ? "PNG" : "JPEG", 650, 82, 105, 105);
-  autoTable(doc, { startY: 82, margin: { left: 42, right: 205 }, head: [[shapeArabic(doc, "البيان"), shapeArabic(doc, "القيمة")]], body: [[shapeArabic(doc, "اسم الصنف"), shapeArabic(doc, String(card.item.name ?? "—"))], [shapeArabic(doc, "الكود"), String(card.item.code ?? "—")], [shapeArabic(doc, "التصنيف"), shapeArabic(doc, String(card.item.category ?? "—"))], [shapeArabic(doc, "الوحدة"), shapeArabic(doc, String(card.item.unit ?? "—"))], [shapeArabic(doc, "الرصيد الأولي"), String(card.item.initialStock ?? "0")], [shapeArabic(doc, "الرصيد الحالي"), String(card.item.currentStock ?? "0")], [shapeArabic(doc, "سعر الوحدة"), String(card.item.unitPrice ?? "0")]], columnStyles: { 1: { cellWidth: 260, overflow: "linebreak" } }, styles: { font: getArabicPdfFont(doc), fontSize: 10, halign: "right", cellPadding: 5, overflow: "linebreak", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.55}, headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 9, halign: "center" }, willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); } });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const sideMargin = 24;
+  const contentWidth = pageWidth - sideMargin * 2;
+  if (itemImageAsset) {
+    try {
+      doc.addImage(itemImageAsset.dataUrl, itemImageAsset.extension === "png" ? "PNG" : "JPEG", pageWidth - sideMargin - 74, 78, 62, 62);
+    } catch { /* صورة الصنف اختيارية ولا تمنع طباعة الكارت */ }
+  }
+
+  // بيانات الصنف مختصرة وبدون سعر الوحدة حسب طلب المستخدم.
+  const itemInfoRows = [
+    [shapeArabic(doc, "اسم الصنف"), shapeArabic(doc, String(card.item.name ?? "—"))],
+    [shapeArabic(doc, "الكود"), isolatePdfLatinRuns(String(card.item.code ?? "—"))],
+    [shapeArabic(doc, "التصنيف"), shapeArabic(doc, String(card.item.category ?? "—"))],
+    [shapeArabic(doc, "الوحدة"), shapeArabic(doc, String(card.item.unit ?? "—"))],
+    [shapeArabic(doc, "الرصيد الأولي"), formatQuantity(card.item.initialStock ?? 0)],
+    [shapeArabic(doc, "الرصيد الحالي"), formatQuantity(card.item.currentStock ?? 0)],
+  ];
+  autoTable(doc, {
+    startY: 78,
+    margin: { left: sideMargin, right: itemImageAsset ? 112 : sideMargin },
+    tableWidth: itemImageAsset ? contentWidth - 88 : contentWidth,
+    head: [[shapeArabic(doc, "البيان"), shapeArabic(doc, "القيمة")]],
+    body: itemInfoRows,
+    columnStyles: { 0: { cellWidth: 92, halign: "right" }, 1: { cellWidth: itemImageAsset ? 270 : 390, halign: "right", overflow: "linebreak" } },
+    styles: { font: getArabicPdfFont(doc), fontSize: 8, halign: "right", cellPadding: 2.5, minCellHeight: 16, overflow: "linebreak", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.45 },
+    headStyles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], lineColor: [148, 163, 184], lineWidth: 0.5, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 7.5, halign: "center", cellPadding: 2.5 },
+    willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
+  });
+
   const allRows = buildItemCardMovementRows(card);
   const rows = options.movementFilter && options.movementFilter !== "all" ? allRows.filter(row => row.movement === options.movementFilter) : allRows;
-  const columns = ["date", "detail", "purpose", ...(options.includePermitColumn ? ["permitNumber"] : []), "movement", "openingStock", "addition", "returned", "disbursement", "runningStock", ...(options.includeUnitPrice !== false ? ["unitPrice"] : []), ...(options.includeTotalValue !== false ? ["totalValue"] : [])] as const;
-  const totals = { addition: rows.reduce((sum, row) => sum + row.addition, 0), returned: rows.reduce((sum, row) => sum + row.returned, 0), disbursement: rows.reduce((sum, row) => sum + row.disbursement, 0), totalValue: rows.reduce((sum, row) => sum + row.totalValue, 0) };
-  const finalStock = Number(card.item.currentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0); const totalRow = { date: "", rawDate: "", detail: "الإجمالي", movement: "", openingStock: null, addition: Number(totals.addition.toFixed(3)), returned: Number(totals.returned.toFixed(3)), disbursement: Number(totals.disbursement.toFixed(3)), runningStock: Number(finalStock.toFixed(3)), unitPrice: 0, totalValue: Number(totals.totalValue.toFixed(2)), permitNumber: "" } as unknown as ItemCardMovementPdfRow;
-  const columnLabels: Record<typeof columns[number], string> = { date: "التاريخ", detail: "البيان", purpose: "اللُّزوم", permitNumber: "رقم الإذن", movement: "الحركة", openingStock: "الرصيد الأول", addition: "الإضافة", returned: "المرتجع", disbursement: "الصرف", runningStock: "الرصيد الإجمالي", unitPrice: "السعر", totalValue: "إجمالي السعر" };
+  // التقرير المطبوع يحتفظ فقط بأعمدة الحركة المطلوبة، بدون سعر الوحدة أو إجمالي السعر.
+  const columns = ["date", "detail", "purpose", ...(options.includePermitColumn ? ["permitNumber"] : []), "movement", "openingStock", "addition", "returned", "disbursement", "runningStock"] as const;
+  const totals = { addition: rows.reduce((sum, row) => sum + row.addition, 0), returned: rows.reduce((sum, row) => sum + row.returned, 0), disbursement: rows.reduce((sum, row) => sum + row.disbursement, 0) };
+  const finalStock = Number(card.item.currentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0);
+  const totalRow = { date: "", rawDate: "", detail: "الإجمالي", movement: "", openingStock: null, addition: Number(totals.addition.toFixed(3)), returned: Number(totals.returned.toFixed(3)), disbursement: Number(totals.disbursement.toFixed(3)), runningStock: Number(finalStock.toFixed(3)), unitPrice: 0, totalValue: 0, permitNumber: "" } as unknown as ItemCardMovementPdfRow;
+  const columnLabels: Record<typeof columns[number], string> = { date: "التاريخ", detail: "البيان", purpose: "اللُّزوم", permitNumber: "رقم الإذن", movement: "الحركة", openingStock: "الرصيد الأول", addition: "الإضافة", returned: "المرتجع", disbursement: "الصرف", runningStock: "الرصيد الإجمالي" };
   const visualColumns = [...columns].reverse();
-  const values: Record<typeof columns[number], (row: ItemCardMovementPdfRow) => string> = { date: row => row.date, detail: row => row.detail, purpose: row => row.purpose || "—", permitNumber: row => row.permitNumber, movement: row => row.movement, openingStock: row => row.openingStock === null ? "—" : formatQuantity(row.openingStock), addition: row => row.addition ? formatQuantity(row.addition) : "—", returned: row => row.returned ? formatQuantity(row.returned) : "—", disbursement: row => row.disbursement ? formatQuantity(row.disbursement) : "—", runningStock: row => row.runningStock === null ? "—" : formatQuantity(row.runningStock), unitPrice: row => row.unitPrice ? row.unitPrice.toFixed(2) : "—", totalValue: row => row.totalValue ? row.totalValue.toFixed(2) : "—" };
-  const startY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 48 : 274;
+  const values: Record<typeof columns[number], (row: ItemCardMovementPdfRow) => string> = { date: row => row.date, detail: row => row.detail, purpose: row => row.purpose || "—", permitNumber: row => row.permitNumber, movement: row => row.movement, openingStock: row => row.openingStock === null ? "—" : formatQuantity(row.openingStock), addition: row => row.addition ? formatQuantity(row.addition) : "—", returned: row => row.returned ? formatQuantity(row.returned) : "—", disbursement: row => row.disbursement ? formatQuantity(row.disbursement) : "—", runningStock: row => row.runningStock === null ? "—" : formatQuantity(row.runningStock) };
+  const startY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 180;
   const movementColors: Record<ItemCardMovementKind, [number, number, number]> = { "رصيد أولي": [232, 242, 250], "إضافة": [255, 255, 255], "صرف": [255, 255, 255], "مرتجع": [255, 255, 255], "تحويل": [255, 255, 255] };
-  const legend = [{ label: "وارد", kind: "إضافة" as const }, { label: "صادر", kind: "صرف" as const }, { label: "مرتجع", kind: "مرتجع" as const }, { label: "تحويل", kind: "تحويل" as const }];
-  legend.forEach((entry, index) => { const x = 748 - index * 120; doc.setFillColor(...movementColors[entry.kind]); doc.roundedRect(x - 72, startY - 25, 12, 12, 2, 2, "F"); doc.setFontSize(8); doc.text(shapeArabic(doc, entry.label), x - 54, startY - 15, { align: "right" }); });
   const dateColumnIndex = visualColumns.indexOf("date");
-  const detailColumnIndex = visualColumns.indexOf("detail");
   const quantityColumnIndices = visualColumns.map((key, index) => [key, index] as const).filter(([key]) => ["openingStock", "addition", "returned", "disbursement", "runningStock"].includes(key)).map(([, index]) => index);
-  const rawColumnWidths: Record<typeof columns[number], number> = { date: 100, detail: 180, purpose: 130, permitNumber: 60, movement: 55, openingStock: 55, addition: 55, returned: 55, disbursement: 55, runningStock: 75, unitPrice: 50, totalValue: 65 };
-  const contentWidth = doc.internal.pageSize.getWidth() - 48;
+  const rawColumnWidths: Record<typeof columns[number], number> = { date: 62, detail: 150, purpose: 92, permitNumber: 50, movement: 48, openingStock: 46, addition: 46, returned: 46, disbursement: 46, runningStock: 65 };
   const rawTableWidth = visualColumns.reduce((sum, key) => sum + rawColumnWidths[key], 0);
-  const widthScale = contentWidth / rawTableWidth;
+  const widthScale = (pageWidth - sideMargin * 2) / rawTableWidth;
   const columnWidths: Record<typeof columns[number], number> = Object.fromEntries(visualColumns.map(key => [key, rawColumnWidths[key] * widthScale])) as Record<typeof columns[number], number>;
-  const tableRows = [...rows, totalRow];
-  autoTable(doc, { startY, margin: { left: 24, right: 24, bottom: 44 }, tableWidth: contentWidth, head: [visualColumns.map(key => shapeArabic(doc, columnLabels[key]))], body: tableRows.map(row => visualColumns.map(key => key === "date" ? values[key](row) : shapeArabic(doc, values[key](row)))), styles: { font: getArabicPdfFont(doc), fontSize: 7.6, cellPadding: 3.5, halign: "right", minCellHeight: 21, overflow: "visible", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.55}, columnStyles: Object.fromEntries(visualColumns.map((key, index) => [index, { cellWidth: columnWidths[key], minCellWidth: columnWidths[key], halign: key === "date" ? "center" : "right", overflow: key === "detail" ? "linebreak" : "visible", ...(key === "date" ? { fontSize: 7, cellPadding: { left: 1, right: 1, top: 5, bottom: 5 } } : {}) }])), headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 8.5, halign: "center" }, didDrawCell: data => { if (data.section === "body" && data.column.index === dateColumnIndex && data.row.index < rows.length) { const movementRow = tableRows[data.row.index]; if (!movementRow) return; doc.setFont("helvetica", "bold"); doc.setFontSize(8); const fullDate = formatItemCardPdfDate(movementRow.rawDate ?? movementRow.date).replaceAll(" / ", "-").replaceAll("/", "-"); doc.text(fullDate || "—", data.cell.x + data.cell.width / 2, data.cell.y + data.cell.height / 2 + 2, { align: "center", baseline: "middle" }); } }, didParseCell: data => { if (data.section === "body") { data.cell.styles.fillColor = data.row.index === tableRows.length - 1 ? [240, 240, 240] : movementColors[tableRows[data.row.index]?.movement] ?? [255, 255, 255]; if (data.row.index === tableRows.length - 1) data.cell.styles.fontStyle = "bold"; if (quantityColumnIndices.includes(data.column.index)) { data.cell.styles.fontStyle = "bold"; data.cell.styles.fontSize = 8.5; data.cell.styles.textColor = [0, 0, 0]; } if (data.column.index === dateColumnIndex && data.row.index < rows.length) data.cell.text = []; } }, willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); } });
+  const tableRows = options.includeTotalsRow === false ? rows : [...rows, totalRow];
+  autoTable(doc, {
+    startY,
+    margin: { left: sideMargin, right: sideMargin, bottom: 36 },
+    tableWidth: pageWidth - sideMargin * 2,
+    head: [visualColumns.map(key => shapeArabic(doc, columnLabels[key]))],
+    body: tableRows.map(row => visualColumns.map(key => key === "date" || key === "permitNumber" ? values[key](row) : shapeArabic(doc, values[key](row)))),
+    styles: { font: getArabicPdfFont(doc), fontSize: 6.7, cellPadding: 2.2, halign: "right", minCellHeight: 17, overflow: "linebreak", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.45 },
+    columnStyles: Object.fromEntries(visualColumns.map((key, index) => [index, { cellWidth: columnWidths[key], minCellWidth: columnWidths[key], halign: key === "date" || key === "permitNumber" ? "center" : key === "detail" || key === "purpose" ? "right" : "center", overflow: key === "detail" || key === "purpose" ? "linebreak" : "visible" }])),
+    headStyles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], lineColor: [148, 163, 184], lineWidth: 0.5, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 6.8, halign: "center", cellPadding: 2.2 },
+    didDrawCell: data => { if (data.section === "body" && data.column.index === dateColumnIndex && data.row.index < rows.length) { const movementRow = tableRows[data.row.index]; if (!movementRow) return; doc.setFont("helvetica", "bold"); doc.setFontSize(6.8); const fullDate = formatItemCardPdfDate(movementRow.rawDate ?? movementRow.date).replaceAll(" / ", "-").replaceAll("/", "-"); doc.text(fullDate || "—", data.cell.x + data.cell.width / 2, data.cell.y + data.cell.height / 2 + 2, { align: "center", baseline: "middle" }); } },
+    didParseCell: data => { if (data.section === "body") { data.cell.styles.fillColor = data.row.index === tableRows.length - 1 ? [240, 240, 240] : movementColors[tableRows[data.row.index]?.movement] ?? [255, 255, 255]; if (data.row.index === tableRows.length - 1) data.cell.styles.fontStyle = "bold"; if (quantityColumnIndices.includes(data.column.index)) { data.cell.styles.fontStyle = "bold"; data.cell.styles.fontSize = 7.2; data.cell.styles.textColor = [0, 0, 0]; } if (data.column.index === dateColumnIndex && data.row.index < rows.length) data.cell.text = []; } },
+    willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
+  });
   return finalizeReportPdf(doc, `كارت صنف تفصيلي - ${card.item.name}`, options.date);
 }
 

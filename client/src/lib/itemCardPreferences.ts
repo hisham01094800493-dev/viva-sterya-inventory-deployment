@@ -2,6 +2,7 @@ export const ITEM_CARD_UNIT_PRICE_KEY = "smart-inventory-item-card-show-unit-pri
 export const ITEM_CARD_TOTAL_VALUE_KEY = "smart-inventory-item-card-show-total-value";
 export const ITEM_CARD_MOVEMENT_FILTER_KEY = "smart-inventory-item-card-movement-filter";
 export const ITEM_CARD_PERMIT_COLUMN_KEY = "smart-inventory-item-card-show-permit-column";
+export const ITEM_CARD_TOTAL_ROW_KEY = "smart-inventory-item-card-show-total-row";
 export const ITEM_CARD_MOVEMENT_FILTERS = ["all", "إضافة", "صرف", "مرتجع", "تحويل"] as const;
 export type ItemCardMovementFilterPreference = typeof ITEM_CARD_MOVEMENT_FILTERS[number];
 
@@ -21,4 +22,3 @@ export function readItemCardMovementFilter(value: string | null): ItemCardMoveme
 export function writeItemCardMovementFilter(storage: Pick<Storage, "setItem">, value: ItemCardMovementFilterPreference) {
   storage.setItem(ITEM_CARD_MOVEMENT_FILTER_KEY, value);
 }
-
