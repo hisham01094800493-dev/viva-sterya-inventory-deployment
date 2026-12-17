@@ -9,7 +9,20 @@ export type InventoryExportItem = {
   unitPrice: number;
   imageUrl?: string | null;
   documentImageUrl?: string | null;
+  condition?: "used_return" | null;
 };
+
+export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
+
+const normalizeInventoryContext = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("ar-EG").replace(/[\s_-]+/g, "");
+
+export function isLotusReturnsWarehouse(projectName: unknown, warehouseName: unknown) {
+  const project = normalizeInventoryContext(projectName);
+  const warehouse = normalizeInventoryContext(warehouseName);
+  const lotusProject = project.includes("lotus") || project.includes("louts") || project.includes("لوتس");
+  const returnsWarehouse = warehouse.includes("مرتجع") || warehouse.includes("مرتجعات") || warehouse.includes("return");
+  return lotusProject && returnsWarehouse;
+}
 
 export function shouldAutoSelectDefaultInventoryWarehouse(
   selectedWarehouseId: number | null | undefined,

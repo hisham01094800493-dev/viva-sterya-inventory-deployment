@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -16,5 +16,29 @@ describe("sortInventoryRowsByCategory", () => {
   it("uses بدون تصنيف for missing categories", () => {
     const sorted = sortInventoryRowsByCategory([row("1", "صنف", ""), row("2", "صنف", "كهرباء")]);
     expect(sorted.map(item => item.category)).toEqual(["كهرباء", ""]);
+  });
+});
+
+describe("isLotusReturnsWarehouse", () => {
+  it.each([
+    ["Lotus", "مرتجعات Lotus"],
+    ["Louts", "مخزن المرتجع"],
+    ["LOTUS", "Lotus Returns"],
+    ["مشروع لوتس", "مرتجعات"],
+  ])("marks %s returns warehouse as used", (project, warehouse) => {
+    expect(isLotusReturnsWarehouse(project, warehouse)).toBe(true);
+  });
+
+  it("does not mark a normal Lotus warehouse", () => {
+    expect(isLotusReturnsWarehouse("Lotus", "المخزن الرئيسي")).toBe(false);
+  });
+
+  it("does not mark a returns warehouse in another project", () => {
+    expect(isLotusReturnsWarehouse("Viva", "مرتجعات")).toBe(false);
+  });
+
+  it("does not mark all warehouses when no warehouse is selected", () => {
+    expect(isLotusReturnsWarehouse("Lotus", "")).toBe(false);
+    expect(isLotusReturnsWarehouse("Lotus", "كل المخازن")).toBe(false);
   });
 });
