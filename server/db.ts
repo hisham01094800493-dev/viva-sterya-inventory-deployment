@@ -2080,6 +2080,7 @@ export async function createItem(input: {
   imageKey?: string | null;
   imageUrl?: string | null;
   palletAreaM2?: number | string | null;
+  cartonsPerPallet?: number | string | null;
   projectId?: number | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
@@ -2126,6 +2127,7 @@ export async function createItem(input: {
         imageKey: input.imageKey?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
         palletAreaM2: input.palletAreaM2 == null ? null : String(input.palletAreaM2),
+        cartonsPerPallet: input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet),
         itemType: spec.itemType,
         sizeLengthCm: spec.sizeLengthCm,
         sizeWidthCm: spec.sizeWidthCm,
@@ -2314,6 +2316,8 @@ export async function updateItem(input: {
   unitPrice?: number;
   imageKey?: string | null;
   imageUrl?: string | null;
+  palletAreaM2?: number | string | null;
+  cartonsPerPallet?: number | string | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
   sizeWidthCm?: number | string | null;
@@ -2366,6 +2370,11 @@ export async function updateItem(input: {
       const area = palletAreaInput == null ? null : Number(palletAreaInput);
       if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
       updates.palletAreaM2 = area == null ? null : area.toFixed(3);
+    }
+    if (input.cartonsPerPallet !== undefined) {
+      const cartons = input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet);
+      if (cartons != null && (!Number.isInteger(cartons) || cartons <= 0)) throw new InventoryError("BAD_REQUEST", "عدد الكراتين في البالتة يجب أن يكون رقمًا صحيحًا أكبر من صفر");
+      updates.cartonsPerPallet = cartons;
     }
 
     if (input.code !== undefined) updates.code = normalizeItemCode(input.code);

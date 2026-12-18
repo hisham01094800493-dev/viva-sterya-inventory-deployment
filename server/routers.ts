@@ -288,6 +288,10 @@ const optionalPalletAreaM2 = z.preprocess(
   value => (value === "" || value === undefined ? null : value),
   z.coerce.number().positive().nullable()
 ).optional();
+const optionalCartonsPerPallet = z.preprocess(
+  value => (value === "" || value === undefined ? null : value),
+  z.coerce.number().int().positive().nullable()
+).optional();
 
 const itemSpecShape = {
   itemType: z.enum(ITEM_TYPES).nullable().optional(),
@@ -307,6 +311,7 @@ const itemInput = z.object({
   category: z.string().trim().max(128).nullable().optional(),
   unit: z.string().trim().max(64).nullable().optional(),
   palletAreaM2: optionalPalletAreaM2,
+  cartonsPerPallet: optionalCartonsPerPallet,
   unitPrice: z.coerce.number().min(0).default(0),
   ...itemSpecShape,
 });
