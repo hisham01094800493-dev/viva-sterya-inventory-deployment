@@ -244,6 +244,8 @@
   html[data-number-scale="large"] table td, html[data-number-scale="large"] table th { font-size: 1.08em; }
   html[data-number-scale="large"] input[type="number"], html[data-number-scale="large"] input[type="date"] { font-size: 1.08em; }
   .modern-shell {
+    max-width: 100%;
+    overflow-x: clip;
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(237, 246, 248, 0.68));
     border: 1px solid rgba(255, 255, 255, 0.72);
     box-shadow: 0 24px 70px rgba(24, 67, 88, 0.08);
@@ -401,6 +403,31 @@
   .section-subtitle { line-height: 1.7; }
   .button-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
   .button-cluster > button, .button-cluster > a { flex-shrink: 0; }
+  /* Keep wide content inside the available area after the sidebar. */
+  .modern-shell > [data-sidebar="inset"],
+  .modern-shell > [data-sidebar="inset"] > main,
+  .modern-shell > [data-sidebar="inset"] > header,
+  .modern-shell main > *,
+  .smart-topbar-heading,
+  .smart-topbar-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .smart-topbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .smart-topbar-project,
+  .smart-topbar-project > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .modern-shell main .overflow-x-auto {
+    max-width: 100%;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+  .modern-shell main table { max-width: none; }
   /**
    * Custom container utility that centers content and adds responsive padding.
    *
