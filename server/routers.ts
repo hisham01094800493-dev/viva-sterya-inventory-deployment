@@ -284,6 +284,11 @@ const optionalSpecNumber = z
   )
   .optional();
 
+const optionalPalletAreaM2 = z.preprocess(
+  value => (value === "" || value === undefined ? null : value),
+  z.coerce.number().positive().nullable()
+).optional();
+
 const itemSpecShape = {
   itemType: z.enum(ITEM_TYPES).nullable().optional(),
   sizeLengthCm: optionalSpecNumber,
@@ -301,6 +306,7 @@ const itemInput = z.object({
   reorderLevel: z.coerce.number().min(0).default(0),
   category: z.string().trim().max(128).nullable().optional(),
   unit: z.string().trim().max(64).nullable().optional(),
+  palletAreaM2: optionalPalletAreaM2,
   unitPrice: z.coerce.number().min(0).default(0),
   ...itemSpecShape,
 });
@@ -335,6 +341,7 @@ const additionInput = z.object({
   itemCode: z.string().trim().max(64).optional(),
   itemName: z.string().trim().max(500).optional(),
   unit: z.string().trim().max(64).nullable().optional(),
+  palletAreaM2: optionalPalletAreaM2,
   store: z.string().trim().max(128).nullable().optional(),
   warehouseId: z.number().int().positive().nullable().optional(),
   quantity: z.coerce.number().positive("الكمية يجب أن تكون أكبر من صفر"),
@@ -361,6 +368,7 @@ const additionBatchInput = additionInput.omit({ itemCode: true, quantity: true, 
 const additionPermitUpdateInput = z.object({
   id: z.number().int().positive(), date: z.string().trim().min(1).max(32), eznNum: z.string().trim().min(1).max(64),
   store: z.string().trim().max(128).nullable().optional(), warehouseId: z.number().int().positive().nullable().optional(),
+  palletAreaM2: optionalPalletAreaM2,
   purpose: z.string().trim().max(500).nullable().optional(), supplier: z.string().trim().max(128).nullable().optional(), supplierId: z.number().int().positive().nullable().optional(), category: z.string().trim().max(128).nullable().optional(),
   intakeType: z.enum(["purchase", "used_asset"]).optional(), sourceLocation: z.string().trim().max(500).nullable().optional(), itemCondition: z.string().trim().max(128).nullable().optional(), notes: z.string().trim().max(2000).nullable().optional(),
   lines: z.array(z.object({ itemCode: z.string().trim().min(1).max(64), quantity: z.coerce.number().positive(), unitPrice: z.coerce.number().min(0).optional() })).min(1).max(50),

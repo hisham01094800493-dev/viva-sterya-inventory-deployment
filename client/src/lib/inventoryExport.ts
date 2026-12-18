@@ -10,9 +10,20 @@ export type InventoryExportItem = {
   imageUrl?: string | null;
   documentImageUrl?: string | null;
   condition?: "used_return" | null;
+  palletAreaM2?: number | string | null;
+  palletCount?: number | null;
 };
 
 export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
+
+export function calculatePalletCount(currentStock: unknown, unit: unknown, palletAreaM2: unknown) {
+  const normalizedUnit = String(unit ?? "").trim().toLowerCase().replace(/[\s\u200e\u200f]/g, "");
+  const isSquareMeter = ["م2", "م٢", "م²", "مترمربع", "متر²"].includes(normalizedUnit);
+  const stock = Number(currentStock);
+  const area = Number(palletAreaM2);
+  if (!isSquareMeter || !Number.isFinite(stock) || !Number.isFinite(area) || area <= 0) return null;
+  return Number((stock / area).toFixed(3));
+}
 
 const normalizeInventoryContext = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("ar-EG").replace(/[\s_-]+/g, "");
 
@@ -110,6 +121,7 @@ export function buildInventoryExportRows(items: InventoryExportItem[]) {
     "حد الطلب": item.reorderLevel,
     "سعر الوحدة": item.unitPrice,
     "قيمة المخزون": Number((item.currentStock * item.unitPrice).toFixed(2)),
+    "عدد البالتات": item.palletCount ?? "—",
     "رابط الصورة": item.imageUrl || "",
   }));
 }

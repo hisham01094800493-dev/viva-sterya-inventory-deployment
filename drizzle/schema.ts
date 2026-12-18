@@ -278,6 +278,7 @@ export const items = mysqlTable("items", {
   reorderLevel: decimal("reorder_level", { precision: 12, scale: 3 }).default("0").notNull(), // حد الطلب
   category: varchar("category", { length: 128 }), // نوع الصنف
   unit: varchar("unit", { length: 64 }), // وحدة القياس
+  palletAreaM2: decimal("pallet_area_m2", { precision: 10, scale: 3 }), // مساحة البالتة المرجعية بالمتر المربع
   imageKey: varchar("image_key", { length: 255 }), // مفتاح الصورة في التخزين
   imageUrl: varchar("image_url", { length: 500 }), // رابط الصورة
   unitPrice: decimal("unit_price", { precision: 12, scale: 2 }).default("0").notNull(), // سعر الوحدة

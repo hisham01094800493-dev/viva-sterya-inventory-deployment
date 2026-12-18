@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { calculatePalletCount, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -40,5 +40,17 @@ describe("isLotusReturnsWarehouse", () => {
   it("does not mark all warehouses when no warehouse is selected", () => {
     expect(isLotusReturnsWarehouse("Lotus", "")).toBe(false);
     expect(isLotusReturnsWarehouse("Lotus", "كل المخازن")).toBe(false);
+  });
+});
+
+describe("calculatePalletCount", () => {
+  it("divides square-meter stock by the pallet reference area", () => {
+    expect(calculatePalletCount(1382.52, "م²", 69.12)).toBe(20.002);
+  });
+
+  it("returns null when the unit or pallet area is not usable", () => {
+    expect(calculatePalletCount(1382.52, "قطعة", 69.12)).toBeNull();
+    expect(calculatePalletCount(1382.52, "م²", 0)).toBeNull();
+    expect(calculatePalletCount(1382.52, "م²", undefined)).toBeNull();
   });
 });
