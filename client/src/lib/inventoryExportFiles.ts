@@ -932,7 +932,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
     ...(selectedColumns.has("warehouses") ? visualWarehouses.map(warehouse => ({ key: `warehouse-${warehouse.id}`, header: warehouse.name, value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.warehouseBalances.find(balance => balance.warehouseId === warehouse.id)?.currentStock ?? 0 })) : []),
     ...(selectedColumns.has("unit") ? [{ key: "unit", header: "الوحدة", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, row.unit || "—") }] : []),
     ...(selectedColumns.has("name") ? [{ key: "name", header: "اسم الصنف", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => shapeArabic(doc, formatPdfItemName(row.name)) }] : []),
-    ...(selectedColumns.has("code") ? [{ key: "code", header: "الكود", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => row.code }] : []),
+    ...(selectedColumns.has("code") ? [{ key: "code", header: "الكود", value: (row: CompanyInventoryAuditPdfData["rows"][number]) => `\u200E${String(row.code ?? "").trim()}\u200E` }] : []),
   ];
   const visualHeaders = columns.map(column => column.header);
   const scopeLabel = visualWarehouses.length === 1 ? `مخزن ${visualWarehouses[0].name}` : "الشركة";
@@ -940,7 +940,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, visualWarehouses.length === 1 ? `تقرير جرد ${visualWarehouses[0].name}` : "تقرير الجرد الشامل حسب المخازن", logo, options.date, summary);
   const contentWidth = doc.internal.pageSize.getWidth() - 48;
-  const rawColumnWidths = columns.map(column => column.key === "name" ? 238 : column.key === "code" ? 74 : column.key === "unit" ? 46 : 72);
+  const rawColumnWidths = columns.map(column => column.key === "name" ? 238 : column.key === "code" ? 92 : column.key === "unit" ? 46 : 72);
   const widthScale = Math.min(1, contentWidth / rawColumnWidths.reduce((total, width) => total + width, 0));
   const columnWidths = rawColumnWidths.map(width => width * widthScale);
   autoTable(doc, {
@@ -951,7 +951,7 @@ export async function buildCompanyInventoryAuditPdf(report: CompanyInventoryAudi
     body: report.rows.map(row => columns.map(column => { const value = column.value(row); return typeof value === "number" && column.key !== "itemsCount" ? formatQuantity(value) : value; })),
     styles: { font: getArabicPdfFont(doc), fontSize: 8.5, cellPadding: 5, halign: "right", minCellHeight: 24, overflow: "linebreak", textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.55},
     headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 8.5, halign: "center" },
-    columnStyles: Object.fromEntries(visualHeaders.map((header, index) => [index, { cellWidth: columnWidths[index], minCellWidth: columnWidths[index], halign: header === "اسم الصنف" ? "right" : "center", overflow: header === "اسم الصنف" ? "linebreak" : "visible" }])),
+    columnStyles: Object.fromEntries(visualHeaders.map((header, index) => [index, { cellWidth: columnWidths[index], minCellWidth: columnWidths[index], halign: header === "اسم الصنف" ? "right" : header === "الكود" ? "center" : "center", overflow: header === "اسم الصنف" ? "linebreak" : header === "الكود" ? "linebreak" : "visible", cellPadding: header === "الكود" ? { top: 5, right: 8, bottom: 5, left: 8 } : 5 }])),
     didParseCell: data => { if (data.section === "body" && columns[data.column.index]?.key !== "name") { data.cell.styles.fontStyle = "bold"; data.cell.styles.textColor = [0, 0, 0]; } },
     willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
   });
