@@ -11,7 +11,9 @@ export type InventoryExportItem = {
   documentImageUrl?: string | null;
   condition?: "used_return" | null;
   palletAreaM2?: number | string | null;
+  cartonsPerPallet?: number | string | null;
   palletCount?: number | null;
+  cartonCount?: number | null;
 };
 
 export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
@@ -23,6 +25,13 @@ export function calculatePalletCount(currentStock: unknown, unit: unknown, palle
   const area = Number(palletAreaM2);
   if (!isSquareMeter || !Number.isFinite(stock) || !Number.isFinite(area) || area <= 0) return null;
   return Number((stock / area).toFixed(3));
+}
+
+export function calculateCartonCount(currentStock: unknown, unit: unknown, palletAreaM2: unknown, cartonsPerPallet: unknown) {
+  const palletCount = calculatePalletCount(currentStock, unit, palletAreaM2);
+  const cartons = Number(cartonsPerPallet);
+  if (palletCount == null || !Number.isFinite(cartons) || cartons <= 0) return null;
+  return Number((palletCount * cartons).toFixed(3));
 }
 
 const normalizeInventoryContext = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("ar-EG").replace(/[\s_-]+/g, "");
@@ -122,6 +131,7 @@ export function buildInventoryExportRows(items: InventoryExportItem[]) {
     "سعر الوحدة": item.unitPrice,
     "قيمة المخزون": Number((item.currentStock * item.unitPrice).toFixed(2)),
     "عدد البالتات": item.palletCount ?? "—",
+    "عدد الكراتين": item.cartonCount ?? "—",
     "رابط الصورة": item.imageUrl || "",
   }));
 }

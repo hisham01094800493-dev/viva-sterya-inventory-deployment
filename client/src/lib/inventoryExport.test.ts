@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePalletCount, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { calculateCartonCount, calculatePalletCount, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -52,5 +52,15 @@ describe("calculatePalletCount", () => {
     expect(calculatePalletCount(1382.52, "قطعة", 69.12)).toBeNull();
     expect(calculatePalletCount(1382.52, "م²", 0)).toBeNull();
     expect(calculatePalletCount(1382.52, "م²", undefined)).toBeNull();
+  });
+});
+
+describe("calculateCartonCount", () => {
+  it("multiplies calculated pallets by cartons per pallet", () => {
+    expect(calculateCartonCount(1382.52, "م²", 69.12, 10)).toBe(200.02);
+  });
+
+  it("returns null when cartons per pallet is missing", () => {
+    expect(calculateCartonCount(1382.52, "م²", 69.12, null)).toBeNull();
   });
 });

@@ -16,13 +16,13 @@ import type { StockVarianceRow } from "./stockVariance";
 import type { AccountItemSummary } from "./accountStatementGrouping";
 
 export type MovementExportItem = { id?: number; currentStock?: number; category?: string | null; unit?: string | null; type: string; date: string; eznNum: string; itemCode: string; name?: string; quantity: number; detail: string; purpose?: string | null; additionPurpose?: string | null; disbursementPurpose?: string | null; returnPurpose?: string | null; unitPrice: number; totalValue: number; imageUrl?: string | null; documentImageUrl?: string | null; isNegativeCorrection?: boolean };
-export const inventoryExportColumns = ["code", "name", "category", "unit", "currentStock", "palletCount", "reorderLevel", "unitPrice", "totalValue", "image", "condition"] as const;
+export const inventoryExportColumns = ["code", "name", "category", "unit", "currentStock", "palletCount", "cartonCount", "reorderLevel", "unitPrice", "totalValue", "image", "condition"] as const;
 export const movementExportColumns = ["name", "category", "type", "date", "eznNum", "itemCode", "quantity", "additionPurpose", "disbursementPurpose", "returnPurpose", "unitPrice", "totalValue", "image", "documentImage", "detail"] as const;
 export type ExportColumnKey = typeof inventoryExportColumns[number] | typeof movementExportColumns[number];
 export const movementPdfExportColumns = ["name", "category", "type", "date", "eznNum", "itemCode", "quantity", "additionPurpose", "disbursementPurpose", "returnPurpose", "unitPrice", "totalValue", "documentImage", "detail"] as const;
 export const movementPdfExportColumnsWithoutDetail = movementPdfExportColumns.filter(column => column !== "detail") as readonly Exclude<typeof movementPdfExportColumns[number], "detail">[];
 export const movementExportColumnsWithoutDetail = movementExportColumns.filter(column => column !== "detail") as readonly Exclude<typeof movementExportColumns[number], "detail">[];
-const labels: Record<ExportColumnKey, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", documentImage: "صورة الإذن", type: "الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل" };
+const labels: Record<ExportColumnKey, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", palletCount: "عدد البالتات", cartonCount: "عدد الكراتين", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", documentImage: "صورة الإذن", type: "الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل" };
 const movementDetail = (row: MovementExportItem) => `${row.isNegativeCorrection ? "تصحيح سالب — " : ""}${row.detail}`;
 const inventoryConditionLabel = (condition?: InventoryExportItem["condition"]) => condition === "used_return" ? USED_RETURN_CONDITION_LABEL : "—";
 
@@ -273,6 +273,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     unit: { header: labels.unit, key: "unit", width: 13 },
     currentStock: { header: labels.currentStock, key: "currentStock", width: 17 },
     palletCount: { header: labels.palletCount, key: "palletCount", width: 16 },
+    cartonCount: { header: labels.cartonCount, key: "cartonCount", width: 16 },
     reorderLevel: { header: labels.reorderLevel, key: "reorderLevel", width: 15 },
     unitPrice: { header: labels.unitPrice, key: "unitPrice", width: 16 },
     totalValue: { header: labels.totalValue, key: "totalValue", width: 20 },
@@ -313,7 +314,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0D4F62" } };
     cell.border = { bottom: { style: "medium", color: { argb: "FF0D7180" } } };
   });
-  const numberKeys = new Set(["currentStock", "palletCount", "reorderLevel"]);
+  const numberKeys = new Set(["currentStock", "palletCount", "cartonCount", "reorderLevel"]);
   const moneyKeys = new Set(["unitPrice", "totalValue"]);
   for (const row of sortedRows) {
     const excelRow = sheet.addRow(Object.fromEntries(keys.map(key => [
@@ -322,6 +323,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
         : key === "image" ? (row.imageUrl ? { text: "فتح الصورة", hyperlink: row.imageUrl, tooltip: row.imageUrl } : "—")
         : key === "condition" ? inventoryConditionLabel(row.condition)
         : key === "palletCount" ? (row.palletCount == null ? "—" : row.palletCount)
+        : key === "cartonCount" ? (row.cartonCount == null ? "—" : row.cartonCount)
         : row[key as keyof InventoryExportItem] ?? "—",
     ])));
     excelRow.height = 28;
@@ -512,7 +514,7 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
     chartRows.forEach(([category, value], index) => { const y = chartTop + 25 + index * 15; const width = Math.max(2, (Math.abs(value) / chartMax) * barMaxWidth); doc.setFillColor(13, 113, 128); doc.roundedRect(barRight - width, y, width, 8, 3, 3, "F"); doc.setTextColor(71, 91, 105); doc.setFontSize(7.2); doc.text(shapeArabic(doc, category), labelRight, y + 6, { align: "right" }); doc.setTextColor(16, 42, 67); doc.setFont("helvetica", "bold"); doc.text(formatPdfCurrency(value), valueX, y + 6, { align: "left" }); doc.setFont(getArabicPdfFont(doc), "bold"); });
     contentY = chartTop + chartHeight + 10;
   }
-  const valueFor = (row: typeof enriched[number], key: string) => key === "totalValue" ? row.totalValue : key === "image" ? (row.imageDataUrl ? "" : "—") : key === "condition" ? inventoryConditionLabel(row.condition) : key === "palletCount" ? (row.palletCount == null ? "—" : Number(row.palletCount).toFixed(3)) : key === "coverageDays" ? (row.coverageDays == null ? "—" : Number(row.coverageDays).toFixed(1)) : key === "suggestedOrderQty" ? (row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2)) : key === "abcClass" ? row.abcClass : row[key as keyof typeof row] ?? "—";
+  const valueFor = (row: typeof enriched[number], key: string) => key === "totalValue" ? row.totalValue : key === "image" ? (row.imageDataUrl ? "" : "—") : key === "condition" ? inventoryConditionLabel(row.condition) : key === "palletCount" ? (row.palletCount == null ? "—" : Number(row.palletCount).toFixed(3)) : key === "cartonCount" ? (row.cartonCount == null ? "—" : Number(row.cartonCount).toFixed(3)) : key === "coverageDays" ? (row.coverageDays == null ? "—" : Number(row.coverageDays).toFixed(1)) : key === "suggestedOrderQty" ? (row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2)) : key === "abcClass" ? row.abcClass : row[key as keyof typeof row] ?? "—";
   const body = enriched.map(row => tableKeys.map(key => key === "image" ? (row.imageDataUrl ? "" : "—") : key === "code" ? isolatePdfLatinRuns(String(valueFor(row, key))) : shapeArabic(doc, key === "name" ? formatPdfItemName(valueFor(row, key)) : String(valueFor(row, key)))));
   const pageWidth = doc.internal.pageSize.getWidth(); const tableWidth = pageWidth - 72;
   const widths: Record<string, number> = isExecutive ? { code: 62, name: 178, category: 92, currentStock: 72, coverageDays: 72, suggestedOrderQty: 82, abcClass: 42, image: 38 } : {};
