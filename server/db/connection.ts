@@ -80,6 +80,21 @@ export async function getDb() {
           );
         }
       }
+      try {
+        await _db.execute(
+          sql.raw(
+            "ALTER TABLE items ADD COLUMN quantity_per_carton decimal(12,3) NULL AFTER cartons_per_pallet"
+          )
+        );
+        console.info("[Database] Added missing items.quantity_per_carton column");
+      } catch (quantityPerCartonError: any) {
+        if (quantityPerCartonError?.code !== "ER_DUP_FIELDNAME") {
+          console.warn(
+            "[Database] quantity_per_carton migration deferred:",
+            quantityPerCartonError?.message ?? quantityPerCartonError
+          );
+        }
+      }
       // Ensure this feature works even when the host skips Drizzle migrations.
       await _db.execute(
         sql.raw(`CREATE TABLE IF NOT EXISTS user_absences (
