@@ -322,8 +322,8 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
       key === "totalValue" ? Number((Number(row.currentStock ?? 0) * Number(row.unitPrice ?? 0)).toFixed(2))
         : key === "image" ? (row.imageUrl ? { text: "فتح الصورة", hyperlink: row.imageUrl, tooltip: row.imageUrl } : "—")
         : key === "condition" ? inventoryConditionLabel(row.condition)
-        : key === "palletCount" ? (row.palletCount == null ? "—" : Math.round(Number(row.palletCount)))
-        : key === "cartonCount" ? (row.cartonCount == null ? "—" : Math.round(Number(row.cartonCount)))
+        : key === "palletCount" ? (row.palletCount == null ? "—" : row.palletCount)
+        : key === "cartonCount" ? (row.cartonCount == null ? "—" : row.cartonCount)
         : row[key as keyof InventoryExportItem] ?? "—",
     ])));
     excelRow.height = 28;
@@ -514,7 +514,7 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
     chartRows.forEach(([category, value], index) => { const y = chartTop + 25 + index * 15; const width = Math.max(2, (Math.abs(value) / chartMax) * barMaxWidth); doc.setFillColor(13, 113, 128); doc.roundedRect(barRight - width, y, width, 8, 3, 3, "F"); doc.setTextColor(71, 91, 105); doc.setFontSize(7.2); doc.text(shapeArabic(doc, category), labelRight, y + 6, { align: "right" }); doc.setTextColor(16, 42, 67); doc.setFont("helvetica", "bold"); doc.text(formatPdfCurrency(value), valueX, y + 6, { align: "left" }); doc.setFont(getArabicPdfFont(doc), "bold"); });
     contentY = chartTop + chartHeight + 10;
   }
-  const valueFor = (row: typeof enriched[number], key: string) => key === "totalValue" ? row.totalValue : key === "image" ? (row.imageDataUrl ? "" : "—") : key === "condition" ? inventoryConditionLabel(row.condition) : key === "palletCount" ? (row.palletCount == null ? "—" : Math.round(Number(row.palletCount)).toString()) : key === "cartonCount" ? (row.cartonCount == null ? "—" : Math.round(Number(row.cartonCount)).toString()) : key === "coverageDays" ? (row.coverageDays == null ? "—" : Number(row.coverageDays).toFixed(1)) : key === "suggestedOrderQty" ? (row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2)) : key === "abcClass" ? row.abcClass : row[key as keyof typeof row] ?? "—";
+  const valueFor = (row: typeof enriched[number], key: string) => key === "totalValue" ? row.totalValue : key === "image" ? (row.imageDataUrl ? "" : "—") : key === "condition" ? inventoryConditionLabel(row.condition) : key === "palletCount" ? (row.palletCount == null ? "—" : Number(row.palletCount).toFixed(3)) : key === "cartonCount" ? (row.cartonCount == null ? "—" : Number(row.cartonCount).toFixed(3)) : key === "coverageDays" ? (row.coverageDays == null ? "—" : Number(row.coverageDays).toFixed(1)) : key === "suggestedOrderQty" ? (row.suggestedOrderQty == null ? "—" : Number(row.suggestedOrderQty).toFixed(2)) : key === "abcClass" ? row.abcClass : row[key as keyof typeof row] ?? "—";
   const body = enriched.map(row => tableKeys.map(key => key === "image" ? (row.imageDataUrl ? "" : "—") : key === "code" ? isolatePdfLatinRuns(String(valueFor(row, key))) : shapeArabic(doc, key === "name" ? formatPdfItemName(valueFor(row, key)) : String(valueFor(row, key)))));
   const pageWidth = doc.internal.pageSize.getWidth(); const tableWidth = pageWidth - 72;
   const widths: Record<string, number> = isExecutive ? { code: 62, name: 178, category: 92, currentStock: 72, coverageDays: 72, suggestedOrderQty: 82, abcClass: 42, image: 38 } : {};
