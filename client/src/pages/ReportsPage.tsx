@@ -85,7 +85,7 @@ export function filterMovementRowsBySearch(rows: MovementExportItem[], permitNum
     return permitMatch && (!partyQueryActive || incomingMatch || outgoingMatch);
   });
 }
-const exportColumnLabels: Record<string, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", type: "نوع الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", documentImage: "صورة الإذن", detail: "البيان" };
+const exportColumnLabels: Record<string, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", palletCount: "عدد البالتات", cartonCount: "عدد الكراتين", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", type: "نوع الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", documentImage: "صورة الإذن", detail: "البيان" };
 
 type MovementRow = {
   id: number;
