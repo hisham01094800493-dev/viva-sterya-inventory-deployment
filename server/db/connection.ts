@@ -65,6 +65,21 @@ export async function getDb() {
           );
         }
       }
+      try {
+        await _db.execute(
+          sql.raw(
+            "ALTER TABLE items ADD COLUMN cartons_per_pallet int NULL AFTER pallet_area_m2"
+          )
+        );
+        console.info("[Database] Added missing items.cartons_per_pallet column");
+      } catch (cartonsPerPalletError: any) {
+        if (cartonsPerPalletError?.code !== "ER_DUP_FIELDNAME") {
+          console.warn(
+            "[Database] cartons_per_pallet migration deferred:",
+            cartonsPerPalletError?.message ?? cartonsPerPalletError
+          );
+        }
+      }
       // Ensure this feature works even when the host skips Drizzle migrations.
       await _db.execute(
         sql.raw(`CREATE TABLE IF NOT EXISTS user_absences (
