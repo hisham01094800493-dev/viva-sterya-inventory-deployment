@@ -499,11 +499,13 @@ export function ItemsPage() {
     if (usingOfflineFallback) return visibleItems;
     const result: any[] = [];
     let nextPage = 1;
-    const totalPages = query.data?.pageCount ?? 1;
+    let totalPages = Number.POSITIVE_INFINITY;
     while (nextPage <= totalPages) {
       const pageResult = await utils.items.listPaged.fetch({ ...input, page: nextPage, pageSize: 100 });
-      result.push(...(pageResult.items ?? []));
-      if (nextPage >= (pageResult.pageCount ?? totalPages)) break;
+      const pageItems = pageResult.items ?? [];
+      result.push(...pageItems);
+      totalPages = pageResult.pageCount ?? (pageItems.length < 100 ? nextPage : nextPage + 1);
+      if (!pageItems.length || nextPage >= totalPages) break;
       nextPage += 1;
     }
     return result;

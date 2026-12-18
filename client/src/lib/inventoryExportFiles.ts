@@ -318,7 +318,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     const excelRow = sheet.addRow(Object.fromEntries(keys.map(key => [
       key,
       key === "totalValue" ? Number((Number(row.currentStock ?? 0) * Number(row.unitPrice ?? 0)).toFixed(2))
-        : key === "image" ? (row.imageUrl ? "مضمنة" : "—")
+        : key === "image" ? (row.imageUrl ? { text: "فتح الصورة", hyperlink: row.imageUrl, tooltip: row.imageUrl } : "—")
         : key === "condition" ? inventoryConditionLabel(row.condition)
         : row[key as keyof InventoryExportItem] ?? "—",
     ])));
