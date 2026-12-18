@@ -280,6 +280,7 @@ export const items = mysqlTable("items", {
   unit: varchar("unit", { length: 64 }), // وحدة القياس
   palletAreaM2: decimal("pallet_area_m2", { precision: 10, scale: 3 }), // مساحة البالتة المرجعية بالمتر المربع
   cartonsPerPallet: int("cartons_per_pallet"), // عدد الكراتين في البالتة
+  quantityPerCarton: decimal("quantity_per_carton", { precision: 12, scale: 3 }), // كمية الوحدة الأساسية داخل الكرتونة — مرجع للجرد فقط
   imageKey: varchar("image_key", { length: 255 }), // مفتاح الصورة في التخزين
   imageUrl: varchar("image_url", { length: 500 }), // رابط الصورة
   unitPrice: decimal("unit_price", { precision: 12, scale: 2 }).default("0").notNull(), // سعر الوحدة

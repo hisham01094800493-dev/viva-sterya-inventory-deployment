@@ -2081,6 +2081,7 @@ export async function createItem(input: {
   imageUrl?: string | null;
   palletAreaM2?: number | string | null;
   cartonsPerPallet?: number | string | null;
+  quantityPerCarton?: number | string | null;
   projectId?: number | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
@@ -2128,6 +2129,7 @@ export async function createItem(input: {
         imageUrl: input.imageUrl?.trim() || null,
         palletAreaM2: input.palletAreaM2 == null ? null : String(input.palletAreaM2),
         cartonsPerPallet: input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet),
+        quantityPerCarton: input.quantityPerCarton == null ? null : String(input.quantityPerCarton),
         itemType: spec.itemType,
         sizeLengthCm: spec.sizeLengthCm,
         sizeWidthCm: spec.sizeWidthCm,
@@ -2318,6 +2320,7 @@ export async function updateItem(input: {
   imageUrl?: string | null;
   palletAreaM2?: number | string | null;
   cartonsPerPallet?: number | string | null;
+  quantityPerCarton?: number | string | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
   sizeWidthCm?: number | string | null;
@@ -2375,6 +2378,11 @@ export async function updateItem(input: {
       const cartons = input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet);
       if (cartons != null && (!Number.isInteger(cartons) || cartons <= 0)) throw new InventoryError("BAD_REQUEST", "عدد الكراتين في البالتة يجب أن يكون رقمًا صحيحًا أكبر من صفر");
       updates.cartonsPerPallet = cartons;
+    }
+    if (input.quantityPerCarton !== undefined) {
+      const quantity = input.quantityPerCarton == null ? null : Number(input.quantityPerCarton);
+      if (quantity != null && (!Number.isFinite(quantity) || quantity <= 0)) throw new InventoryError("BAD_REQUEST", "كمية الوحدة داخل الكرتونة يجب أن تكون أكبر من صفر");
+      updates.quantityPerCarton = quantity == null ? null : quantity.toFixed(3);
     }
 
     if (input.code !== undefined) updates.code = normalizeItemCode(input.code);
@@ -2934,6 +2942,7 @@ export async function createAddition(input: {
   itemName?: string;
   unit?: string | null;
   palletAreaM2?: number | string | null;
+  quantityPerCarton?: number | string | null;
   store?: string | null;
   warehouseId?: number | null;
   quantity: number;
@@ -2996,6 +3005,7 @@ export async function createAddition(input: {
         category: input.category?.trim() || null,
         unit: input.unit?.trim() || null,
         palletAreaM2: input.palletAreaM2 == null ? null : String(input.palletAreaM2),
+        quantityPerCarton: input.quantityPerCarton == null ? null : String(input.quantityPerCarton),
         unitPrice: fromMoneyScaled(initialUnitPrice),
         imageKey: null,
         imageUrl: null,
@@ -3010,6 +3020,11 @@ export async function createAddition(input: {
       const area = input.palletAreaM2 == null ? null : Number(input.palletAreaM2);
       if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
       await tx.update(items).set({ palletAreaM2: area == null ? null : area.toFixed(3) }).where(eq(items.id, item.id));
+    }
+    if (input.quantityPerCarton !== undefined) {
+      const quantity = input.quantityPerCarton == null ? null : Number(input.quantityPerCarton);
+      if (quantity != null && (!Number.isFinite(quantity) || quantity <= 0)) throw new InventoryError("BAD_REQUEST", "كمية الوحدة داخل الكرتونة يجب أن تكون أكبر من صفر");
+      await tx.update(items).set({ quantityPerCarton: quantity == null ? null : quantity.toFixed(3) }).where(eq(items.id, item.id));
     }
     const unitPrice = toMoneyScaled(input.unitPrice ?? item.unitPrice);
     const totalValue = calculateTotalValue(unitPrice, quantity);

@@ -292,6 +292,10 @@ const optionalCartonsPerPallet = z.preprocess(
   value => (value === "" || value === undefined ? null : value),
   z.coerce.number().int().positive().nullable()
 ).optional();
+const optionalQuantityPerCarton = z.preprocess(
+  value => (value === "" || value === undefined ? null : value),
+  z.coerce.number().positive().nullable()
+).optional();
 
 const itemSpecShape = {
   itemType: z.enum(ITEM_TYPES).nullable().optional(),
@@ -312,6 +316,7 @@ const itemInput = z.object({
   unit: z.string().trim().max(64).nullable().optional(),
   palletAreaM2: optionalPalletAreaM2,
   cartonsPerPallet: optionalCartonsPerPallet,
+  quantityPerCarton: optionalQuantityPerCarton,
   unitPrice: z.coerce.number().min(0).default(0),
   ...itemSpecShape,
 });
@@ -347,6 +352,7 @@ const additionInput = z.object({
   itemName: z.string().trim().max(500).optional(),
   unit: z.string().trim().max(64).nullable().optional(),
   palletAreaM2: optionalPalletAreaM2,
+  quantityPerCarton: optionalQuantityPerCarton,
   store: z.string().trim().max(128).nullable().optional(),
   warehouseId: z.number().int().positive().nullable().optional(),
   quantity: z.coerce.number().positive("الكمية يجب أن تكون أكبر من صفر"),
