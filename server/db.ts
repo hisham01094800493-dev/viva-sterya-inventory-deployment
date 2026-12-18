@@ -1616,6 +1616,7 @@ export async function listItemsPaged(
     search?: string;
     warehouseId?: number;
     category?: string;
+    conditionFilter?: "all" | "used_return" | "new";
     stockFilter?: "all" | "low" | "healthy";
     sortBy?: "name" | "code" | "stock";
     page?: number;
@@ -1654,6 +1655,9 @@ export async function listItemsPaged(
         ? isNull(items.category)
         : eq(items.category, input.category)
     );
+  const usedReturnCondition = sql`(${items.projectId} IN (SELECT ${projects.id} FROM ${projects} WHERE ${projects.name} LIKE '%Lotus%' OR ${projects.name} LIKE '%Louts%' OR ${projects.name} LIKE '%لوتس%') AND ${items.warehouseId} IN (SELECT ${warehouses.id} FROM ${warehouses} WHERE ${warehouses.name} LIKE '%مرتجع%' OR ${warehouses.name} LIKE '%مرتجعات%' OR ${warehouses.name} LIKE '%return%'))`;
+  if (input.conditionFilter === "used_return") conditions.push(usedReturnCondition);
+  if (input.conditionFilter === "new") conditions.push(not(usedReturnCondition));
   const lowCondition = or(
     and(
       gt(items.reorderLevel, "0"),
@@ -1681,6 +1685,21 @@ export async function listItemsPaged(
     db.select({ total: count() }).from(items).where(whereClause),
   ]);
   const total = Number(totalRows[0]?.total ?? 0);
+  const [warehouseMetaRows, projectMetaRows] = await Promise.all([
+    rows.length ? db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses).where(inArray(warehouses.id, rows.map(item => item.warehouseId).filter((id): id is number => id != null))) : Promise.resolve([]),
+    rows.length ? db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, rows.map(item => item.projectId).filter((id): id is number => id != null))) : Promise.resolve([]),
+  ]);
+  const warehouseNames = new Map(warehouseMetaRows.map(row => [row.id, row.name]));
+  const projectNames = new Map(projectMetaRows.map(row => [row.id, row.name]));
+  for (const item of rows) {
+    const projectName = projectNames.get(item.projectId ?? -1) ?? "";
+    const warehouseName = warehouseNames.get(item.warehouseId ?? -1) ?? "";
+    const projectText = projectName.toLocaleLowerCase("ar-EG");
+    const warehouseText = warehouseName.toLocaleLowerCase("ar-EG");
+    (item as any).projectName = projectName;
+    (item as any).warehouseName = warehouseName;
+    (item as any).condition = (projectText.includes("lotus") || projectText.includes("louts") || projectText.includes("لوتس")) && (warehouseText.includes("مرتجع") || warehouseText.includes("مرتجعات") || warehouseText.includes("return")) ? "used_return" : null;
+  }
   const itemCodes = rows.map(item => item.code);
   const [warehouseBalanceRows, additionRows, disbursementRows] = await Promise.all([
     rows.length
