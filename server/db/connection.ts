@@ -47,6 +47,24 @@ export async function getDb() {
         // فقط؛ نحتفظ بالترقيات اليدوية المتوافقة أدناه ونوضح السبب في السجل.
         console.warn("[Database] Drizzle migrations deferred:", migrationError);
       }
+      // بعض بيئات الإنتاج قد تحتوي على سجل migrations غير مكتمل، بينما تحتاج
+      // تقارير البالتات إلى هذا العمود فورًا. المحاولة idempotent؛ إذا كان
+      // العمود موجودًا مسبقًا نتجاهل خطأ التكرار، ولا نمس أي أرصدة أو حركات.
+      try {
+        await _db.execute(
+          sql.raw(
+            "ALTER TABLE items ADD COLUMN pallet_area_m2 decimal(10,3) NULL AFTER unit"
+          )
+        );
+        console.info("[Database] Added missing items.pallet_area_m2 column");
+      } catch (palletAreaError: any) {
+        if (palletAreaError?.code !== "ER_DUP_FIELDNAME") {
+          console.warn(
+            "[Database] pallet_area_m2 migration deferred:",
+            palletAreaError?.message ?? palletAreaError
+          );
+        }
+      }
       // Ensure this feature works even when the host skips Drizzle migrations.
       await _db.execute(
         sql.raw(`CREATE TABLE IF NOT EXISTS user_absences (
