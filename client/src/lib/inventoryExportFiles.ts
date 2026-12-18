@@ -272,8 +272,6 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     condition: { header: labels.condition, key: "condition", width: 24 },
     unit: { header: labels.unit, key: "unit", width: 13 },
     currentStock: { header: labels.currentStock, key: "currentStock", width: 17 },
-    palletCount: { header: labels.palletCount, key: "palletCount", width: 16 },
-    cartonCount: { header: labels.cartonCount, key: "cartonCount", width: 16 },
     reorderLevel: { header: labels.reorderLevel, key: "reorderLevel", width: 15 },
     unitPrice: { header: labels.unitPrice, key: "unitPrice", width: 16 },
     totalValue: { header: labels.totalValue, key: "totalValue", width: 20 },
@@ -314,7 +312,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0D4F62" } };
     cell.border = { bottom: { style: "medium", color: { argb: "FF0D7180" } } };
   });
-  const numberKeys = new Set(["currentStock", "palletCount", "cartonCount", "reorderLevel"]);
+  const numberKeys = new Set(["currentStock", "reorderLevel"]);
   const moneyKeys = new Set(["unitPrice", "totalValue"]);
   for (const row of sortedRows) {
     const excelRow = sheet.addRow(Object.fromEntries(keys.map(key => [
