@@ -244,7 +244,7 @@ export async function getDb() {
         `ALTER TABLE items ADD COLUMN spec_group_key VARCHAR(128) NULL`,
         `ALTER TABLE items ADD COLUMN tiles_per_carton DECIMAL(10,3) NULL`,
         `ALTER TABLE items ADD COLUMN area_per_carton DECIMAL(10,3) NULL`,
-        `ALTER TABLE items ADD COLUMN cartons_per_pallet DECIMAL(10,3) NULL`,
+        `ALTER TABLE items ADD COLUMN cartons_per_pallet INT NULL`,
       ];
       for (const migrationSql of itemSpecificationMigrations) {
         try {
