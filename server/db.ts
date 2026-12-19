@@ -2079,9 +2079,6 @@ export async function createItem(input: {
   unitPrice?: number;
   imageKey?: string | null;
   imageUrl?: string | null;
-  palletAreaM2?: number | string | null;
-  cartonsPerPallet?: number | string | null;
-  quantityPerCarton?: number | string | null;
   projectId?: number | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
@@ -2089,6 +2086,9 @@ export async function createItem(input: {
   tone?: string | null;
   thicknessCm?: number | string | null;
   specGroupKey?: string | null;
+  tilesPerCarton?: number | string | null;
+  areaPerCarton?: number | string | null;
+  cartonsPerPallet?: number | string | null;
 }) {
   const db = await requireDb();
   const name = normalizeItemName(input.name);
@@ -2127,15 +2127,15 @@ export async function createItem(input: {
         unitPrice: fromMoneyScaled(unitPrice),
         imageKey: input.imageKey?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
-        palletAreaM2: input.palletAreaM2 == null ? null : String(input.palletAreaM2),
-        cartonsPerPallet: input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet),
-        quantityPerCarton: input.quantityPerCarton == null ? null : String(input.quantityPerCarton),
         itemType: spec.itemType,
         sizeLengthCm: spec.sizeLengthCm,
         sizeWidthCm: spec.sizeWidthCm,
         tone: spec.tone,
         thicknessCm: spec.thicknessCm,
         specGroupKey: spec.specGroupKey,
+        tilesPerCarton: input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton)),
+        areaPerCarton: input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton)),
+        cartonsPerPallet: input.cartonsPerPallet == null ? null : fromScaled(toScaled(input.cartonsPerPallet)),
       });
       const itemId = resultInsertId(result);
       if (initial)
@@ -2174,6 +2174,9 @@ export async function importItems(
     tone?: string | null;
     thicknessCm?: number | string | null;
     specGroupKey?: string | null;
+    tilesPerCarton?: number | string | null;
+    areaPerCarton?: number | string | null;
+    cartonsPerPallet?: number | string | null;
   }>,
   projectId?: number | null
 ) {
@@ -2226,6 +2229,9 @@ export async function importItems(
       category: row.category?.trim() || null,
       unit: row.unit?.trim() || null,
       spec,
+      tilesPerCarton: row.tilesPerCarton == null ? null : fromScaled(toScaled(row.tilesPerCarton)),
+      areaPerCarton: row.areaPerCarton == null ? null : fromScaled(toScaled(row.areaPerCarton)),
+      cartonsPerPallet: row.cartonsPerPallet == null ? null : fromScaled(toScaled(row.cartonsPerPallet)),
       hasSpecInput,
     };
   });
@@ -2267,6 +2273,9 @@ export async function importItems(
           tone: row.spec.tone,
           thicknessCm: row.spec.thicknessCm,
           specGroupKey: row.spec.specGroupKey,
+          tilesPerCarton: row.tilesPerCarton,
+          areaPerCarton: row.areaPerCarton,
+          cartonsPerPallet: row.cartonsPerPallet,
         });
         const itemId = resultInsertId(result);
         await tx.insert(itemWarehouseBalances).values({
@@ -2298,6 +2307,9 @@ export async function importItems(
                 specGroupKey: row.spec.specGroupKey,
               }
             : {}),
+          ...(row.tilesPerCarton !== null || row.areaPerCarton !== null || row.cartonsPerPallet !== null
+            ? { tilesPerCarton: row.tilesPerCarton, areaPerCarton: row.areaPerCarton, cartonsPerPallet: row.cartonsPerPallet }
+            : {}),
         })
         .where(eq(items.id, existing.id));
       updated += 1;
@@ -2318,15 +2330,15 @@ export async function updateItem(input: {
   unitPrice?: number;
   imageKey?: string | null;
   imageUrl?: string | null;
-  palletAreaM2?: number | string | null;
-  cartonsPerPallet?: number | string | null;
-  quantityPerCarton?: number | string | null;
   itemType?: ItemType | null;
   sizeLengthCm?: number | string | null;
   sizeWidthCm?: number | string | null;
   tone?: string | null;
   thicknessCm?: number | string | null;
   specGroupKey?: string | null;
+  tilesPerCarton?: number | string | null;
+  areaPerCarton?: number | string | null;
+  cartonsPerPallet?: number | string | null;
 }) {
   const db = await requireDb();
   return db.transaction(async (tx: any) => {
@@ -2368,22 +2380,9 @@ export async function updateItem(input: {
     updates.tone = spec.tone;
     updates.thicknessCm = spec.thicknessCm;
     updates.specGroupKey = spec.specGroupKey;
-    const palletAreaInput = (input as { palletAreaM2?: number | string | null }).palletAreaM2;
-    if (palletAreaInput !== undefined) {
-      const area = palletAreaInput == null ? null : Number(palletAreaInput);
-      if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
-      updates.palletAreaM2 = area == null ? null : area.toFixed(3);
-    }
-    if (input.cartonsPerPallet !== undefined) {
-      const cartons = input.cartonsPerPallet == null ? null : Number(input.cartonsPerPallet);
-      if (cartons != null && (!Number.isInteger(cartons) || cartons <= 0)) throw new InventoryError("BAD_REQUEST", "عدد الكراتين في البالتة يجب أن يكون رقمًا صحيحًا أكبر من صفر");
-      updates.cartonsPerPallet = cartons;
-    }
-    if (input.quantityPerCarton !== undefined) {
-      const quantity = input.quantityPerCarton == null ? null : Number(input.quantityPerCarton);
-      if (quantity != null && (!Number.isFinite(quantity) || quantity <= 0)) throw new InventoryError("BAD_REQUEST", "كمية الوحدة داخل الكرتونة يجب أن تكون أكبر من صفر");
-      updates.quantityPerCarton = quantity == null ? null : quantity.toFixed(3);
-    }
+    if (input.tilesPerCarton !== undefined) updates.tilesPerCarton = input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton));
+    if (input.areaPerCarton !== undefined) updates.areaPerCarton = input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton));
+    if (input.cartonsPerPallet !== undefined) updates.cartonsPerPallet = input.cartonsPerPallet == null ? null : fromScaled(toScaled(input.cartonsPerPallet));
 
     if (input.code !== undefined) updates.code = normalizeItemCode(input.code);
     if (input.name !== undefined) updates.name = normalizeItemName(input.name);
@@ -2941,8 +2940,6 @@ export async function createAddition(input: {
   itemCode?: string;
   itemName?: string;
   unit?: string | null;
-  palletAreaM2?: number | string | null;
-  quantityPerCarton?: number | string | null;
   store?: string | null;
   warehouseId?: number | null;
   quantity: number;
@@ -3004,8 +3001,6 @@ export async function createAddition(input: {
         reorderLevel: "0.000",
         category: input.category?.trim() || null,
         unit: input.unit?.trim() || null,
-        palletAreaM2: input.palletAreaM2 == null ? null : String(input.palletAreaM2),
-        quantityPerCarton: input.quantityPerCarton == null ? null : String(input.quantityPerCarton),
         unitPrice: fromMoneyScaled(initialUnitPrice),
         imageKey: null,
         imageUrl: null,
@@ -3015,16 +3010,6 @@ export async function createAddition(input: {
       const createdRows = await tx.select().from(items).where(eq(items.id, itemId)).limit(1);
       item = createdRows[0];
       if (!item) throw new InventoryError("UNAVAILABLE", "تعذر إنشاء الصنف الجديد");
-    }
-    if (input.palletAreaM2 !== undefined) {
-      const area = input.palletAreaM2 == null ? null : Number(input.palletAreaM2);
-      if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
-      await tx.update(items).set({ palletAreaM2: area == null ? null : area.toFixed(3) }).where(eq(items.id, item.id));
-    }
-    if (input.quantityPerCarton !== undefined) {
-      const quantity = input.quantityPerCarton == null ? null : Number(input.quantityPerCarton);
-      if (quantity != null && (!Number.isFinite(quantity) || quantity <= 0)) throw new InventoryError("BAD_REQUEST", "كمية الوحدة داخل الكرتونة يجب أن تكون أكبر من صفر");
-      await tx.update(items).set({ quantityPerCarton: quantity == null ? null : quantity.toFixed(3) }).where(eq(items.id, item.id));
     }
     const unitPrice = toMoneyScaled(input.unitPrice ?? item.unitPrice);
     const totalValue = calculateTotalValue(unitPrice, quantity);
@@ -3068,7 +3053,6 @@ export async function createAddition(input: {
 export async function createAdditionBatch(input: {
   date: string;
   eznNum: string;
-  palletAreaM2?: number | string | null;
   store?: string | null;
   warehouseId?: number | null;
   purpose?: string | null;
@@ -3139,11 +3123,6 @@ export async function createAdditionBatch(input: {
     for (let index = 0; index < normalizedLines.length; index += 1) {
       const line = normalizedLines[index];
       const item = lockedItems.get(line.itemCode);
-      if (input.palletAreaM2 !== undefined) {
-        const area = input.palletAreaM2 == null ? null : Number(input.palletAreaM2);
-        if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
-        await tx.update(items).set({ palletAreaM2: area == null ? null : area.toFixed(3) }).where(eq(items.id, item.id));
-      }
       const unitPrice = toMoneyScaled(line.unitPrice ?? item.unitPrice);
       const totalValue = calculateTotalValue(unitPrice, line.quantity);
       await applyStockDelta(tx, item, { incoming: line.quantity, outgoing: 0, current: line.quantity });
@@ -3193,7 +3172,6 @@ export async function updateAddition(input: {
   store?: string | null;
   warehouseId?: number | null;
   quantity?: number;
-  palletAreaM2?: number | string | null;
   purpose?: string | null;
   supplier?: string | null;
   supplierId?: number | null;
@@ -3282,11 +3260,6 @@ export async function updateAddition(input: {
     }
 
     const nextItem = lockedItems.get(nextCode);
-    if (input.palletAreaM2 !== undefined) {
-      const area = input.palletAreaM2 == null ? null : Number(input.palletAreaM2);
-      if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
-      await tx.update(items).set({ palletAreaM2: area == null ? null : area.toFixed(3) }).where(eq(items.id, nextItem.id));
-    }
     const unitPrice = toMoneyScaled(input.unitPrice ?? old.unitPrice);
     const totalValue = calculateTotalValue(unitPrice, nextQuantity);
     const updates: Partial<InsertAddition> = {
@@ -3343,7 +3316,6 @@ export async function updateAddition(input: {
 
 export async function updateAdditionPermit(input: {
   id: number; date: string; eznNum: string; store?: string | null; warehouseId?: number | null;
-  palletAreaM2?: number | string | null;
   purpose?: string | null; supplier?: string | null; supplierId?: number | null; category?: string | null;
   intakeType?: "purchase" | "used_asset"; sourceLocation?: string | null; itemCondition?: string | null; notes?: string | null;
   projectId?: number | null; lines: Array<{ itemCode: string; quantity: number; unitPrice?: number }>;
@@ -3376,13 +3348,6 @@ export async function updateAdditionPermit(input: {
       await applyWarehouseBalanceDelta(tx, item.id, targetWarehouse.id, line.quantity);
     }
     const first = lines[0];
-    if (input.palletAreaM2 !== undefined) {
-      const area = input.palletAreaM2 == null ? null : Number(input.palletAreaM2);
-      if (area != null && (!Number.isFinite(area) || area <= 0)) throw new InventoryError("BAD_REQUEST", "مساحة البالتة يجب أن تكون أكبر من صفر");
-      for (const item of Array.from(lockedItems.values())) {
-        await tx.update(items).set({ palletAreaM2: area == null ? null : area.toFixed(3) }).where(eq(items.id, item.id));
-      }
-    }
     const shared = { date: input.date.trim(), eznNum: input.eznNum.trim(), store: input.store?.trim() || null, warehouseId: targetWarehouse.id, purpose: input.purpose?.trim() ?? primary.purpose ?? null, supplier: input.supplier?.trim() ?? primary.supplier ?? null, supplierId: input.supplierId ?? primary.supplierId ?? null, category: input.category?.trim() ?? primary.category ?? null, intakeType: input.intakeType ?? primary.intakeType ?? "purchase", sourceLocation: input.sourceLocation?.trim() ?? primary.sourceLocation ?? null, itemCondition: input.itemCondition?.trim() ?? primary.itemCondition ?? null, notes: input.notes?.trim() ?? primary.notes ?? null, projectId: primary.projectId };
     const secondaryIds = oldRows.filter((row: any) => row.id !== input.id).map((row: any) => row.id);
     if (secondaryIds.length) await tx.delete(additions).where(inArray(additions.id, secondaryIds));

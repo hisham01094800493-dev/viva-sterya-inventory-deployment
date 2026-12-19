@@ -10,28 +10,26 @@ export type InventoryExportItem = {
   imageUrl?: string | null;
   documentImageUrl?: string | null;
   condition?: "used_return" | null;
-  palletAreaM2?: number | string | null;
+  tilesPerCarton?: number | string | null;
+  areaPerCarton?: number | string | null;
   cartonsPerPallet?: number | string | null;
-  palletCount?: number | null;
   cartonCount?: number | null;
+  palletCount?: number | null;
 };
 
 export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
 
-export function calculatePalletCount(currentStock: unknown, unit: unknown, palletAreaM2: unknown) {
-  const normalizedUnit = String(unit ?? "").trim().toLowerCase().replace(/[\s\u200e\u200f]/g, "");
-  const isSquareMeter = ["م2", "م٢", "م²", "مترمربع", "متر²"].includes(normalizedUnit);
-  const stock = Number(currentStock);
-  const area = Number(palletAreaM2);
-  if (!isSquareMeter || !Number.isFinite(stock) || !Number.isFinite(area) || area <= 0) return null;
-  return Number((stock / area).toFixed(3));
-}
-
-export function calculateCartonCount(currentStock: unknown, unit: unknown, palletAreaM2: unknown, cartonsPerPallet: unknown) {
-  const palletCount = calculatePalletCount(currentStock, unit, palletAreaM2);
-  const cartons = Number(cartonsPerPallet);
-  if (palletCount == null || !Number.isFinite(cartons) || cartons <= 0) return null;
-  return Number((palletCount * cartons).toFixed(3));
+export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "currentStock" | "unit" | "tilesPerCarton" | "areaPerCarton" | "cartonsPerPallet">) {
+  const stock = Number(item.currentStock ?? 0);
+  const tilesPerCarton = Number(item.tilesPerCarton ?? 0);
+  const areaPerCarton = Number(item.areaPerCarton ?? 0);
+  const cartonsPerPallet = Number(item.cartonsPerPallet ?? 0);
+  const unit = String(item.unit ?? "").toLowerCase().replace(/[\s‎‏]/g, "");
+  const isArea = ["م2", "م٢", "م²", "مترمربع", "متر²"].includes(unit);
+  const packageQuantity = isArea ? areaPerCarton : tilesPerCarton;
+  const cartonCount = Number.isFinite(stock) && stock > 0 && packageQuantity > 0 ? Math.ceil(stock / packageQuantity) : null;
+  const palletCount = cartonCount != null && cartonsPerPallet > 0 ? Math.ceil(cartonCount / cartonsPerPallet) : null;
+  return { cartonCount, palletCount };
 }
 
 const normalizeInventoryContext = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("ar-EG").replace(/[\s_-]+/g, "");
@@ -130,8 +128,8 @@ export function buildInventoryExportRows(items: InventoryExportItem[]) {
     "حد الطلب": item.reorderLevel,
     "سعر الوحدة": item.unitPrice,
     "قيمة المخزون": Number((item.currentStock * item.unitPrice).toFixed(2)),
-    "عدد البالتات": item.palletCount ?? "—",
-    "عدد الكراتين": item.cartonCount ?? "—",
+    "عدد الكراتين": item.cartonCount ?? calculateInventoryPackaging(item).cartonCount ?? "",
+    "عدد البالتات": item.palletCount ?? calculateInventoryPackaging(item).palletCount ?? "",
     "رابط الصورة": item.imageUrl || "",
   }));
 }

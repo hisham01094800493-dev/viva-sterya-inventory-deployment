@@ -304,6 +304,9 @@ const itemSpecShape = {
   tone: z.string().trim().max(64).nullable().optional(),
   thicknessCm: optionalSpecNumber,
   specGroupKey: z.string().trim().max(128).nullable().optional(),
+  tilesPerCarton: optionalSpecNumber,
+  areaPerCarton: optionalSpecNumber,
+  cartonsPerPallet: optionalSpecNumber,
 };
 
 const itemInput = z.object({

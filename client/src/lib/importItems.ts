@@ -10,6 +10,9 @@ export type ImportRow = {
   category: string | null;
   unit: string | null;
   unitPrice: number;
+  tilesPerCarton: number | null;
+  areaPerCarton: number | null;
+  cartonsPerPallet: number | null;
 };
 
 export type ImportParseResult = {
@@ -74,6 +77,9 @@ export async function parseItemsWorkbook(data: ArrayBuffer): Promise<ImportParse
       category: String(getCell(row, ["category", "نوع الصنف", "التصنيف"])).trim() || null,
       unit: String(getCell(row, ["unit", "الوحدة", "وحدة القياس"])).trim() || null,
       unitPrice: parseNumber(getCell(row, ["unitprice", "unit price", "سعر الوحدة", "السعر", "price"])),
+      tilesPerCarton: parseNumber(getCell(row, ["tilespercarton", "tiles per carton", "units per carton", "الوحدات في الكرتونة", "عدد الوحدات في الكرتونة"])) || null,
+      areaPerCarton: parseNumber(getCell(row, ["areapercarton", "area per carton", "carton area", "مساحة الكرتونة", "مساحة الكرتونة م²"])) || null,
+      cartonsPerPallet: parseNumber(getCell(row, ["cartonsperpallet", "cartons per pallet", "الكراتين في البالتة", "عدد الكراتين في البالتة"])) || null,
     });
   });
 

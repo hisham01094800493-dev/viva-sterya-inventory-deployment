@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateCartonCount, calculatePalletCount, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -43,24 +43,17 @@ describe("isLotusReturnsWarehouse", () => {
   });
 });
 
-describe("calculatePalletCount", () => {
-  it("divides square-meter stock by the pallet reference area", () => {
-    expect(calculatePalletCount(1382.52, "م²", 69.12)).toBe(20.002);
+describe("calculateInventoryPackaging", () => {
+  it("calculates cartons from square-meter stock and pallets", () => {
+    expect(calculateInventoryPackaging({ currentStock: 10, unit: "م²", areaPerCarton: 1.44, cartonsPerPallet: 48, tilesPerCarton: null })).toEqual({ cartonCount: 7, palletCount: 1 });
   });
 
-  it("returns null when the unit or pallet area is not usable", () => {
-    expect(calculatePalletCount(1382.52, "قطعة", 69.12)).toBeNull();
-    expect(calculatePalletCount(1382.52, "م²", 0)).toBeNull();
-    expect(calculatePalletCount(1382.52, "م²", undefined)).toBeNull();
-  });
-});
-
-describe("calculateCartonCount", () => {
-  it("multiplies calculated pallets by cartons per pallet", () => {
-    expect(calculateCartonCount(1382.52, "م²", 69.12, 10)).toBe(200.02);
+  it("calculates cartons from piece stock", () => {
+    expect(calculateInventoryPackaging({ currentStock: 17, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 3, palletCount: 1 });
   });
 
-  it("returns null when cartons per pallet is missing", () => {
-    expect(calculateCartonCount(1382.52, "م²", 69.12, null)).toBeNull();
+  it("returns null when packaging data is incomplete", () => {
+    expect(calculateInventoryPackaging({ currentStock: 20, unit: "م²", areaPerCarton: null, tilesPerCarton: null, cartonsPerPallet: null })).toEqual({ cartonCount: null, palletCount: null });
+    expect(calculateInventoryPackaging({ currentStock: 0, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: null, palletCount: null });
   });
 });
