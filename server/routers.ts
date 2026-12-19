@@ -318,7 +318,6 @@ const itemInput = z.object({
   category: z.string().trim().max(128).nullable().optional(),
   unit: z.string().trim().max(64).nullable().optional(),
   palletAreaM2: optionalPalletAreaM2,
-  cartonsPerPallet: optionalCartonsPerPallet,
   quantityPerCarton: optionalQuantityPerCarton,
   unitPrice: z.coerce.number().min(0).default(0),
   ...itemSpecShape,
