@@ -107,7 +107,9 @@ export function registerOAuthRoutes(app: Express) {
         // Create the signed session first so a migration mismatch in those
         // tables cannot send a valid Google login back to login=failed.
         const sessionToken = await sdk.createSessionToken(user.openId, { name: user.name || user.email || "Google User", expiresInMs: ONE_YEAR_MS, sessionId });
-        res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(req), sameSite: "lax", maxAge: ONE_YEAR_MS });
+        // تسجيل الدخول يتم عبر انتقال من Google إلى التطبيق؛ استخدام None مع
+        // Secure يمنع متصفحات الهاتف وWebView من إسقاط cookie بعد الرجوع من OAuth.
+        res.cookie(COOKIE_NAME, sessionToken, { ...getSessionCookieOptions(req), sameSite: "none", secure: true, maxAge: ONE_YEAR_MS });
 
         const userAgent = String(req.headers["user-agent"] ?? "").slice(0, 4000);
         const deviceType = detectDeviceType(userAgent);
