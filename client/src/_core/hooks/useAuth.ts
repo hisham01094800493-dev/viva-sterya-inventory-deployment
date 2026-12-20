@@ -20,6 +20,11 @@ type CachedUser = {
 };
 const CACHED_USER_KEY = "manus-runtime-user-info";
 
+function shouldRedirectForAuthFailure(error: unknown) {
+  if (!(error instanceof TRPCClientError)) return false;
+  return error.data?.code === "UNAUTHORIZED" || error.message === "غير مصرح لك";
+}
+
 function readCachedUser(): CachedUser | null {
   if (typeof window === "undefined") return null;
   try {
@@ -114,6 +119,11 @@ export function useAuth(options: UseAuthOptions = {}) {
     if (!redirectOnUnauthenticated || isOffline) return;
     if (meQuery.isLoading || logoutMutation.isPending) return;
     if (state.user) return;
+    // لا نعتبر أخطاء الخادم أو قاعدة البيانات انتهاءً للجلسة؛ إعادة التوجيه
+    // في هذه الحالة تفقد المستخدم صفحته وتجعله يظن أن تسجيل الدخول قد فشل.
+    // auth.me يعيد undefined بلا خطأ عند عدم وجود جلسة، أو UNAUTHORIZED
+    // عند رفضها، وهاتان هما الحالتان اللتان تستحقان إعادة تسجيل الدخول فقط.
+    if (meQuery.error && !shouldRedirectForAuthFailure(meQuery.error)) return;
     if (typeof window === "undefined") return;
     if (redirectPath && window.location.pathname === redirectPath) return;
     if (redirectPath) window.location.href = redirectPath;
