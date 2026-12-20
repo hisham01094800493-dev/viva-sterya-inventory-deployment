@@ -11,6 +11,7 @@ export type InventoryExportItem = {
   documentImageUrl?: string | null;
   condition?: "used_return" | null;
   tilesPerCarton?: number | string | null;
+  quantityPerCarton?: number | string | null;
   areaPerCarton?: number | string | null;
   cartonsPerPallet?: number | string | null;
   cartonCount?: number | null;
@@ -19,14 +20,15 @@ export type InventoryExportItem = {
 
 export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
 
-export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "currentStock" | "unit" | "tilesPerCarton" | "areaPerCarton" | "cartonsPerPallet">) {
+export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "currentStock" | "unit" | "tilesPerCarton" | "quantityPerCarton" | "areaPerCarton" | "cartonsPerPallet">) {
   const stock = Number(item.currentStock ?? 0);
   const tilesPerCarton = Number(item.tilesPerCarton ?? 0);
+  const quantityPerCarton = Number(item.quantityPerCarton ?? 0);
   const areaPerCarton = Number(item.areaPerCarton ?? 0);
   const cartonsPerPallet = Number(item.cartonsPerPallet ?? 0);
   const unit = String(item.unit ?? "").toLowerCase().replace(/[\s‎‏]/g, "");
   const isArea = ["م2", "م٢", "م²", "مترمربع", "متر²"].includes(unit);
-  const packageQuantity = isArea ? areaPerCarton : tilesPerCarton;
+  const packageQuantity = isArea ? areaPerCarton : quantityPerCarton > 0 ? quantityPerCarton : tilesPerCarton;
   const cartonCount = Number.isFinite(stock) && stock > 0 && packageQuantity > 0 ? Math.ceil(stock / packageQuantity) : null;
   const palletCount = cartonCount != null && cartonsPerPallet > 0 ? Math.ceil(cartonCount / cartonsPerPallet) : null;
   return { cartonCount, palletCount };

@@ -52,6 +52,10 @@ describe("calculateInventoryPackaging", () => {
     expect(calculateInventoryPackaging({ currentStock: 17, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 3, palletCount: 1 });
   });
 
+  it("uses quantity per carton for regular unit stock", () => {
+    expect(calculateInventoryPackaging({ currentStock: 25, unit: "عدد", quantityPerCarton: 12, tilesPerCarton: null, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 3, palletCount: 1 });
+  });
+
   it("returns null when packaging data is incomplete", () => {
     expect(calculateInventoryPackaging({ currentStock: 20, unit: "م²", areaPerCarton: null, tilesPerCarton: null, cartonsPerPallet: null })).toEqual({ cartonCount: null, palletCount: null });
     expect(calculateInventoryPackaging({ currentStock: 0, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: null, palletCount: null });

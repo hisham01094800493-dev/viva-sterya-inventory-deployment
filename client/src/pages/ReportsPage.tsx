@@ -496,7 +496,7 @@ export default function ReportsPage() {
   ].sort((a, b) => b.date.localeCompare(a.date)); }, [selectedVarianceCode, items.data, filteredAdditions, filteredDisbursements, filteredTransfers, customers.data]);
 
   const inventoryExportData = useMemo(() => sortInventoryRowsByCategory(inventoryRows.map(item => {
-    const row = { code: item.code, name: item.name, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0), imageUrl: item.imageUrl, condition: item.condition, tilesPerCarton: item.tilesPerCarton, areaPerCarton: item.areaPerCarton, cartonsPerPallet: item.cartonsPerPallet };
+    const row = { code: item.code, name: item.name, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0), imageUrl: item.imageUrl, condition: item.condition, tilesPerCarton: item.tilesPerCarton, quantityPerCarton: item.quantityPerCarton, areaPerCarton: item.areaPerCarton, cartonsPerPallet: item.cartonsPerPallet };
     const packaging = calculateInventoryPackaging(row);
     return { ...row, cartonCount: packaging.cartonCount, palletCount: packaging.palletCount };
   })), [inventoryRows]);
