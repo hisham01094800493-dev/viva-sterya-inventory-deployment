@@ -6,7 +6,6 @@ import dns from "node:dns/promises";
 import path from "node:path";
 import { ENV } from "../_core/env";
 import { InventoryError } from "./errors";
-import { repairLegacyAccountOnlyPermit18 } from "./legacyRepairs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _pool: mysql.Pool | null = null;
@@ -34,6 +33,11 @@ export async function getDb() {
         enableKeepAlive: true,
       });
       _db = drizzle(_pool as any);
+      // Never change an existing inventory schema or its records at app startup.
+      // Schema work must be an explicit, separately reviewed maintenance action.
+      if (process.env.ALLOW_STARTUP_SCHEMA_MIGRATIONS !== "I_ACKNOWLEDGE_SCHEMA_CHANGES") {
+        return _db;
+      }
       // بعض بيئات النشر لا تنفذ `drizzle-kit migrate` كخطوة مستقلة. شغّل
       // migrations الرسمية مرة واحدة عند الاتصال حتى لا تصل الواجهة إلى
       // شاشة تعمل بينما يفشل الحفظ بسبب عمود مفقود. Drizzle يسجل ما نُفذ
@@ -132,14 +136,6 @@ export async function getDb() {
         KEY report_scheduler_runs_status_idx (status), KEY report_scheduler_runs_completed_at_idx (completed_at)
       )`)
       );
-      try {
-        await repairLegacyAccountOnlyPermit18(_pool);
-      } catch (repairError) {
-        console.warn(
-          "[Database] Legacy permit 18 repair deferred:",
-          repairError,
-        );
-      }
       try {
         await _db.execute(
           sql.raw(
