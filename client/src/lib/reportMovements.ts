@@ -3,7 +3,7 @@ import { inventoryDateKey } from "./inventoryDate";
 import { calculateInventoryPackaging } from "./inventoryExport";
 
 type MovementInput = { id: number; date: unknown; eznNum: string; itemCode: string; itemName?: string | null; category?: string | null; quantity: unknown; unitPrice?: unknown; totalValue?: unknown; customerId?: number | null; customerName?: string | null; customer?: string | null; supplier?: string | null; destination?: string | null; purpose?: string | null; disburseType?: string | null; notes?: string | null; documentImageUrl?: string | null; store?: string | null; buildingName?: string | null; buildingCode?: string | null; fromStore?: string | null; toStore?: string | null; transferType?: string | null };
-type ItemInput = { code: string; name?: string | null; category?: string | null; imageUrl?: string | null; unit?: string | null; unitPrice?: unknown; tilesPerCarton?: unknown; quantityPerCarton?: unknown; areaPerCarton?: unknown; cartonsPerPallet?: unknown };
+type ItemInput = { code: string; name?: string | null; category?: string | null; imageUrl?: string | null; unit?: string | null; unitPrice?: unknown; tilesPerCarton?: unknown; quantityPerCarton?: unknown; palletAreaM2?: unknown; areaPerCarton?: unknown; cartonsPerPallet?: unknown };
 const dateOnly = (value: unknown) => inventoryDateKey(value);
 const isReturn = (value: unknown) => ["return", "مرتجع", "استلام مرتجع", "مرتجع من عميل", "مرتجع للمخزن"].includes(String(value ?? "").trim().toLowerCase());
 const returnLabel = (value: unknown) => {
@@ -14,7 +14,7 @@ const returnLabel = (value: unknown) => {
 };
 const price = (row: MovementInput, item?: ItemInput) => Number(row.unitPrice ?? item?.unitPrice ?? 0);
 const rowValue = (row: MovementInput, item?: ItemInput) => { const unitPrice = price(row, item); return Number(row.totalValue ?? (Number(row.quantity) * unitPrice).toFixed(2)); };
-const packaging = (row: MovementInput, item?: ItemInput) => calculateInventoryPackaging({ currentStock: Math.abs(Number(row.quantity)), unit: item?.unit ?? "", tilesPerCarton: item?.tilesPerCarton as number | string | null | undefined, quantityPerCarton: item?.quantityPerCarton as number | string | null | undefined, areaPerCarton: item?.areaPerCarton as number | string | null | undefined, cartonsPerPallet: item?.cartonsPerPallet as number | string | null | undefined });
+const packaging = (row: MovementInput, item?: ItemInput) => calculateInventoryPackaging({ currentStock: Math.abs(Number(row.quantity)), unit: item?.unit ?? "", tilesPerCarton: item?.tilesPerCarton as number | string | null | undefined, quantityPerCarton: item?.quantityPerCarton as number | string | null | undefined, palletAreaM2: item?.palletAreaM2 as number | string | null | undefined, areaPerCarton: item?.areaPerCarton as number | string | null | undefined, cartonsPerPallet: item?.cartonsPerPallet as number | string | null | undefined });
 /** Movement names are authoritative because item codes are only project-scoped. */
 export const movementItemName = (row: Pick<MovementInput, "itemCode" | "itemName">, itemByCode: Map<string, ItemInput>) => {
   const savedName = row.itemName?.trim();
