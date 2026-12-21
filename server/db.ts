@@ -3074,7 +3074,7 @@ export async function createAdditionBatch(input: {
   projectId?: number | null;
   userId: number;
   userName?: string | null;
-  lines: Array<{ itemCode: string; quantity: number; unitPrice?: number }>;
+  lines: Array<{ itemCode: string; quantity: number; unitPrice?: number; warehouseId?: number }>;
 }) {
   const db = await requireDb();
   const batchKey = input.clientRequestId.trim();
@@ -3087,6 +3087,7 @@ export async function createAdditionBatch(input: {
     ...line,
     itemCode: normalizeItemCode(line.itemCode),
     quantity: toScaled(line.quantity),
+    warehouseId: line.warehouseId ?? input.warehouseId ?? null,
   }));
   if (normalizedLines.some(line => !line.itemCode || line.quantity <= 0))
     throw new InventoryError("BAD_REQUEST", "أدخل كود صنف وكمية موجبة لكل بند");
@@ -3096,6 +3097,7 @@ export async function createAdditionBatch(input: {
   const requestIds = normalizedLines.map((_, index) => `${batchKey}-line-${index + 1}`);
   return db.transaction(async (tx: any) => {
     const writeProjectId = await resolveWriteProjectId(tx, input.projectId);
+    const warehouses = await Promise.all(normalizedLines.map(line => resolveWarehouseId(tx, line.warehouseId, input.store, writeProjectId)));
     const existing = await tx
       .select()
       .from(additions)
@@ -3109,7 +3111,8 @@ export async function createAdditionBatch(input: {
         return row && Number(row.projectId ?? 0) === Number(writeProjectId ?? 0) &&
           row.date === input.date.trim() && row.eznNum === input.eznNum.trim() &&
           row.itemCode === line.itemCode && toScaled(row.quantity) === line.quantity &&
-          row.store === (input.store?.trim() || null) && row.purpose === (input.purpose?.trim() || null) &&
+          Number(row.warehouseId) === Number(warehouses[index].id) &&
+          row.store === warehouses[index].name && row.purpose === (input.purpose?.trim() || null) &&
           row.supplier === (input.supplier?.trim() || null) &&
           row.intakeType === (input.intakeType ?? "purchase") &&
           row.sourceLocation === (input.sourceLocation?.trim() || null) &&
@@ -3121,7 +3124,6 @@ export async function createAdditionBatch(input: {
       throw new InventoryError("CONFLICT", "مفتاح إذن الإضافة مستخدم لطلب آخر أو حُفظ جزء غير متوقع منه");
     }
 
-    const warehouse = await resolveWarehouseId(tx, input.warehouseId, input.store, writeProjectId);
     const lockedItems = new Map<string, any>();
     for (const code of Array.from(new Set(normalizedLines.map(line => line.itemCode))).sort())
       lockedItems.set(code, await getItemForUpdate(tx, code, writeProjectId));
@@ -3133,13 +3135,14 @@ export async function createAdditionBatch(input: {
       const unitPrice = toMoneyScaled(line.unitPrice ?? item.unitPrice);
       const totalValue = calculateTotalValue(unitPrice, line.quantity);
       await applyStockDelta(tx, item, { incoming: line.quantity, outgoing: 0, current: line.quantity });
+      const warehouse = warehouses[index];
       await applyWarehouseBalanceDelta(tx, item.id, warehouse.id, line.quantity);
       const insertResult = await tx.insert(additions).values({
         date: input.date.trim(),
         eznNum: input.eznNum.trim(),
         itemCode: item.code,
         itemName: item.name,
-        store: input.store?.trim() || null,
+        store: warehouse.name,
         warehouseId: warehouse.id,
         quantity: fromScaled(line.quantity),
         unitPrice: fromMoneyScaled(unitPrice),

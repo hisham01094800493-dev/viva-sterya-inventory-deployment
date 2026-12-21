@@ -445,7 +445,7 @@ const additionInput = z.object({
 });
 const additionBatchInput = additionInput.omit({ itemCode: true, quantity: true, unitPrice: true, clientRequestId: true }).extend({
   clientRequestId: z.string().trim().min(16).max(48),
-  lines: z.array(z.object({ itemCode: z.string().trim().min(1, "كود الصنف مطلوب").max(64), quantity: z.coerce.number().positive(), unitPrice: z.coerce.number().min(0).optional() })).min(2).max(50),
+  lines: z.array(z.object({ itemCode: z.string().trim().min(1, "كود الصنف مطلوب").max(64), quantity: z.coerce.number().positive(), unitPrice: z.coerce.number().min(0).optional(), warehouseId: z.number().int().positive() })).min(2).max(50),
 });
 
 const additionPermitUpdateInput = z.object({
@@ -727,8 +727,10 @@ export const appRouter = router({
     }),
     create: writePermissionProcedure("additions").input(additionInput).mutation(async ({ input, ctx }) => { assertWarehouseAccess(ctx.permissions, [input.warehouseId]); const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); const result = await safe(() => createAddition({ ...input, projectId: scope.projectId })); invalidateForecastCache(); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "create", entity: "addition", entityId: result?.id, details: { itemCode: input.itemCode, quantity: input.quantity, projectId: scope.projectId } }); return result; }),
     createBatch: writePermissionProcedure("additions").input(additionBatchInput).mutation(async ({ input, ctx }) => {
-      assertWarehouseAccess(ctx.permissions, [input.warehouseId]);
       const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
+      const warehouseIds = Array.from(new Set([input.warehouseId, ...input.lines.map(line => line.warehouseId)].filter((id): id is number => id != null)));
+      assertWarehouseAccess(ctx.permissions, warehouseIds);
+      await assertWarehousesInProject(scope.projectId, warehouseIds);
       const result = await safe(() => createAdditionBatch({ ...input, projectId: scope.projectId, userId: ctx.user.id, userName: ctx.user.name }));
       invalidateForecastCache();
       return result;
