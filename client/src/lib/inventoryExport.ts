@@ -123,6 +123,24 @@ export function consolidateInventoryRows(items: InventoryExportItem[]) {
   return Array.from(rowsByCode.values());
 }
 
+/** يطبق نطاق شاشة تقرير المخزون قبل إنشاء PDF أو Excel. */
+export function filterInventoryExportRows(
+  items: InventoryExportItem[],
+  options: { category?: string; search?: string; excludeZeroStock?: boolean } = {},
+) {
+  const category = String(options.category ?? "").trim();
+  const search = String(options.search ?? "").trim().toLocaleLowerCase("ar-EG");
+  const excludeZeroStock = options.excludeZeroStock !== false;
+  return items.filter(item => {
+    const categoryMatches = !category || category === "all" || String(item.category ?? "").trim() === category;
+    const searchable = `${String(item.code ?? "")} ${String(item.name ?? "")}`.toLocaleLowerCase("ar-EG");
+    const searchMatches = !search || searchable.includes(search);
+    const stock = Number(item.currentStock ?? 0);
+    const stockMatches = !excludeZeroStock || !Number.isFinite(stock) || Math.abs(stock) > 0.000001;
+    return categoryMatches && searchMatches && stockMatches;
+  });
+}
+
 export function buildInventoryExportRows(items: InventoryExportItem[]) {
   return items.map(item => ({
     "كود الصنف": item.code,

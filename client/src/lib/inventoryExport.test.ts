@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -16,6 +16,19 @@ describe("sortInventoryRowsByCategory", () => {
   it("uses بدون تصنيف for missing categories", () => {
     const sorted = sortInventoryRowsByCategory([row("1", "صنف", ""), row("2", "صنف", "كهرباء")]);
     expect(sorted.map(item => item.category)).toEqual(["كهرباء", ""]);
+  });
+});
+
+describe("filterInventoryExportRows", () => {
+  it("filters by category and removes zero stock while keeping negative balances", () => {
+    const rows = [
+      { ...row("CER-1", "سيراميك أرضيات", "سيراميك"), currentStock: 12 },
+      { ...row("CER-2", "سيراميك حوائط", "سيراميك"), currentStock: 0 },
+      { ...row("ELE-1", "كشاف", "كهرباء"), currentStock: 5 },
+      { ...row("CER-3", "سيراميك مرتجع", "سيراميك"), currentStock: -2 },
+    ];
+    expect(filterInventoryExportRows(rows, { category: "سيراميك" }).map(item => item.code)).toEqual(["CER-1", "CER-3"]);
+    expect(filterInventoryExportRows(rows, { category: "سيراميك", excludeZeroStock: false }).map(item => item.code)).toEqual(["CER-1", "CER-2", "CER-3"]);
   });
 });
 
