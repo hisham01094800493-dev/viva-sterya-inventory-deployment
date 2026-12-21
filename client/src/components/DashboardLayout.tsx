@@ -165,6 +165,10 @@ export function canAccessMigrationImport(role?: string | null) {
   return role === "admin";
 }
 
+export function canAccessProjectDailyWork(allowedScreens?: string[] | null) {
+  return !allowedScreens || ["disbursements", "additions", "transfers"].some(screen => allowedScreens.includes(screen));
+}
+
 export function isNavigationPathActive(path: string, location: string) {
   if (path.includes("?")) return location === path;
   return location === path || location.startsWith(`${path}/`) || location.startsWith(`${path}?`);
@@ -181,7 +185,7 @@ export function buildNavigationGroups(items: NavigationItem[], governanceItems: 
     { id: "movements", icon: ReceiptText, label: "أذونات المخازن العامة", description: "الإضافة والصرف والتحويل والمرتجعات والتسويات", items: pick(["/disbursements", "/additions", "/transfers", "/stock-adjustments"]) },
     { id: "alerts", icon: MessagesSquare, label: "التنبيهات المهمة", description: "محادثات الفريق والتنبيهات", items: pick(["/chat", "/alerts"]) },
     { id: "reports", icon: ChartNoAxesCombined, label: "التقارير", description: "تقارير الحركة والأرصدة والفروقات", items: pick(["/reports", "/building-costs", "/inventory-audit"]) },
-    { id: "project-daily-work", icon: ClipboardList, label: "مركز العمل اليومي للمشروع", description: "منصرفات وإضافات ومرتجعات المشروع الحالي", items: pick(["/project-work-center", "/project-additions-center", "/project-returns-today"]) },
+    { id: "project-daily-work", icon: ClipboardList, label: "مركز العمل اليومي للمشروع", description: "منصرفات وإضافات ومرتجعات المشروع الحالي", items: pick(["/project-work-center"]) },
     { id: "drafts", icon: FilePenLine, label: "المسودات والملاحظات", description: "ملاحظات ومسودات الأذونات قبل الاعتماد", items: pick(["/drafts"]) },
     { id: "settings", icon: SlidersHorizontal, label: "الإعدادات والحماية", description: "الإعدادات والنسخ والصلاحيات", items: [...pick(["/settings"]), ...governanceItems] },
   ].filter(group => group.items.length > 0);
@@ -295,9 +299,7 @@ const menuItems = [
   { icon: ArrowDownToLine, label: "إضافات المخزون", path: "/additions" },
   { icon: ArrowUpFromLine, label: "أذونات الصرف", path: "/disbursements" },
   { icon: Building2, label: "منصرفات المشروع اليوم", path: "/project-work-center" },
-  { icon: ArrowDownToLine, label: "إضافات المشروع اليوم", path: "/project-additions-center" },
   { icon: ArrowLeftRight, label: "التحويلات والمرتجعات", path: "/transfers" },
-  { icon: RotateCcw, label: "مرتجعات المشروع اليوم", path: "/project-returns-today" },
   { icon: BellRing, label: "التنبيهات", path: "/alerts" },
   { icon: MessageCircle, label: "محادثات فريق العمل", path: "/chat" },
   { icon: FileBarChart, label: "التقارير", path: "/reports" },
@@ -619,8 +621,8 @@ function DashboardLayoutContent({ children, user }: { children: React.ReactNode;
   // browser route is /items. Keep both names aligned so the sidebar does not
   // hide the inventory entry for users who already have inventory access.
   const screenForPath = (path: string) => path === "/items" || path.startsWith("/warehouses") ? "inventory" : path === "/inventory-audit" || path === "/building-costs" ? "reports" : path === "/project-work-center" ? "disbursements" : path === "/project-additions-center" ? "additions" : path === "/project-returns-today" ? "transfers" : path.replace(/^\//, "").split("?")[0] || "dashboard";
-  const hasScreenPermission = (path: string) => path.startsWith("/governance") || path.startsWith("/drafts") || !effectivePermissions || effectivePermissions.allowedScreens.includes(screenForPath(path));
-  const navigationItems = allNavigationItems.filter(item => hasScreenPermission(item.path) && (!readOnlyRole || !["/additions", "/disbursements", "/transfers", "/project-work-center", "/project-additions-center", "/project-returns-today", "/suppliers", "/customers"].includes(item.path)));
+  const hasScreenPermission = (path: string) => path.startsWith("/governance") || path.startsWith("/drafts") || !effectivePermissions || (path === "/project-work-center" ? canAccessProjectDailyWork(effectivePermissions.allowedScreens) : effectivePermissions.allowedScreens.includes(screenForPath(path)));
+  const navigationItems = allNavigationItems.filter(item => hasScreenPermission(item.path) && (!readOnlyRole || !["/additions", "/disbursements", "/transfers", "/project-work-center", "/suppliers", "/customers"].includes(item.path)));
   const chatEnabled = hasScreenPermission("/chat");
   const navigationGroups = buildNavigationGroups(navigationItems, governanceItem);
   const activeMenuItem = navigationItems.find(item => isNavigationPathActive(item.path, location)) ?? menuItems[0];

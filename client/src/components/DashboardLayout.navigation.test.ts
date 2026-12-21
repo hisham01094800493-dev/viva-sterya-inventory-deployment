@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildGovernanceNavigationItems, buildMobileNavigationItems, buildNavigationGroups, canAccessMigrationImport, isNavigationPathActive, SIDEBAR_VISUAL_CLASSES } from "./DashboardLayout";
+import { buildGovernanceNavigationItems, buildMobileNavigationItems, buildNavigationGroups, canAccessMigrationImport, canAccessProjectDailyWork, isNavigationPathActive, SIDEBAR_VISUAL_CLASSES } from "./DashboardLayout";
 
 describe("buildGovernanceNavigationItems", () => {
   it("exposes the migration import link to admins only", () => {
@@ -31,6 +31,18 @@ describe("buildGovernanceNavigationItems", () => {
     const groups = buildNavigationGroups(items);
     expect(groups.map(group => group.id)).toEqual(["home", "inventory", "reports"]);
     expect(groups.find(group => group.id === "inventory")?.items.map(item => item.path)).toEqual(["/items", "/warehouses"]);
+  });
+
+  it("shows one project daily-work link and allows any relevant movement permission", () => {
+    const items = [
+      { icon: () => null, label: "مركز العمل اليومي للمشروع", path: "/project-work-center" },
+    ];
+    const group = buildNavigationGroups(items).find(item => item.id === "project-daily-work");
+    expect(group?.items.map(item => item.path)).toEqual(["/project-work-center"]);
+    expect(canAccessProjectDailyWork(["additions"])).toBe(true);
+    expect(canAccessProjectDailyWork(["transfers"])).toBe(true);
+    expect(canAccessProjectDailyWork(["disbursements"])).toBe(true);
+    expect(canAccessProjectDailyWork(["reports"])).toBe(false);
   });
 
   it("recognizes nested routes while keeping query shortcuts exact", () => {
