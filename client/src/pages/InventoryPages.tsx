@@ -748,10 +748,17 @@ export function MovementDialog({ kind, open, onOpenChange, editing, onSaved, def
   const clearTransferDocument = trpc.transfers.clearDocumentImage.useMutation();
   const itemCodeInput = useMemo(() => ({ code: form.itemCode.trim() }), [form.itemCode]);
   const itemQuery = trpc.items.getByCode.useQuery(itemCodeInput, { enabled: itemCodeInput.code.length > 0 });
+  const additionWarehouseStockQuery = trpc.items.warehouseStocks.useQuery(
+    { warehouseId: Number(form.warehouseId) },
+    { enabled: open && kind === "additions" && Boolean(form.warehouseId) && Boolean(itemQuery.data?.code), staleTime: 10_000 }
+  );
   const movementItemsQuery = trpc.items.list.useQuery(undefined, { enabled: open, staleTime: 30_000, refetchOnWindowFocus: false });
   const additionPermitQuery = trpc.additions.byPermit.useQuery({ permitNumber: editing?.eznNum ?? "" }, { enabled: open && kind === "additions" && Boolean(editing?.eznNum), staleTime: 10_000 });
   const movementUnitSuggestions = useMemo(() => collectMeasurementUnits([...(movementItemsQuery.data ?? []), ...(itemQuery.data ? [itemQuery.data] : [])]), [itemQuery.data, movementItemsQuery.data]);
-  const primaryBalance = Number(itemQuery.data?.currentStock ?? 0);
+  const warehouseItemBalance = additionWarehouseStockQuery.data?.find(row => row.code === itemQuery.data?.code)?.currentStock;
+  const primaryBalance = kind === "additions" && form.warehouseId
+    ? Number(warehouseItemBalance ?? 0)
+    : Number(itemQuery.data?.currentStock ?? 0);
   const calculateLineAfter = (before: number, quantity: number) => kind === "additions" ? before + quantity : kind === "disbursements" ? before + (quantity < 0 ? Math.abs(quantity) : -Math.abs(quantity)) : before;
   const effectiveUnitPrice = form.unitPrice === "" ? Number(itemQuery.data?.unitPrice ?? 0) : Number(form.unitPrice);
   const calculatedTotal = Math.abs(Number(form.quantity || 0)) * effectiveUnitPrice;
