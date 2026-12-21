@@ -204,6 +204,76 @@ async function safe<T>(work: () => Promise<T>) {
     rethrowInventoryError(error);
   }
 }
+
+function getItemUpdateDatabaseErrorDetails(error: unknown) {
+  const chain: Record<string, unknown>[] = [];
+  const seen = new Set<object>();
+  let current: unknown = error;
+
+  while (current && typeof current === "object" && !seen.has(current) && chain.length < 5) {
+    seen.add(current);
+    const record = current as Record<string, unknown>;
+    chain.push(record);
+    current = record.cause;
+  }
+
+  const driverError = chain.find(record =>
+    typeof record.code === "string" || typeof record.errno === "number" || typeof record.sqlState === "string"
+  );
+  const wrappedQueryError = chain.find(record =>
+    typeof record.message === "string" && record.message.startsWith("Failed query:")
+  );
+  const rawMessage = driverError?.sqlMessage ?? driverError?.message;
+  const schemaErrorCodes = new Set([
+    "ER_BAD_FIELD_ERROR",
+    "ER_NO_SUCH_TABLE",
+    "ER_CANT_DROP_FIELD_OR_KEY",
+    "ER_DUP_FIELDNAME",
+    "ER_TABLE_EXISTS_ERROR",
+    "ER_WRONG_VALUE_COUNT_ON_ROW",
+    "ER_BAD_NULL_ERROR",
+  ]);
+  const safeSchemaMessage =
+    typeof rawMessage === "string" &&
+    typeof driverError?.code === "string" &&
+    schemaErrorCodes.has(driverError.code)
+      ? rawMessage.replace(/[\r\n\t]+/g, " ").slice(0, 500)
+      : undefined;
+
+  return {
+    isDatabaseError: Boolean(driverError || wrappedQueryError),
+    errorName: typeof chain[0]?.name === "string" ? chain[0].name : "Error",
+    dbCode: typeof driverError?.code === "string" ? driverError.code : undefined,
+    dbErrno: typeof driverError?.errno === "number" ? driverError.errno : undefined,
+    sqlState: typeof driverError?.sqlState === "string" ? driverError.sqlState : undefined,
+    dbMessage: safeSchemaMessage,
+  };
+}
+
+async function runItemUpdateDatabaseStep<T>(
+  context: { requestId?: string; itemId: number; stage: string },
+  work: () => Promise<T>
+) {
+  try {
+    return await work();
+  } catch (error) {
+    const details = getItemUpdateDatabaseErrorDetails(error);
+    if (details.isDatabaseError) {
+      console.error("[items.update] database failure", {
+        requestId: context.requestId,
+        itemId: context.itemId,
+        stage: context.stage,
+        errorName: details.errorName,
+        dbCode: details.dbCode,
+        dbErrno: details.dbErrno,
+        sqlState: details.sqlState,
+        dbMessage: details.dbMessage,
+      });
+    }
+    rethrowInventoryError(error);
+  }
+}
+
 function canViewWarehouse(allowedWarehouseIds: number[], warehouseId: number | null | undefined) {
   return !allowedWarehouseIds.length || (warehouseId != null && allowedWarehouseIds.includes(warehouseId));
 }
@@ -607,7 +677,29 @@ export const appRouter = router({
       .mutation(async ({ input, ctx }) => { const permissions = await safe(() => getUserPermissionSettings(ctx.user.id, ctx.user.role)); if (permissions.allowedWarehouseIds.length || permissions.readOnly) throw new TRPCError({ code: "FORBIDDEN", message: "استيراد الحركات يتطلب صلاحية إدارة جميع المخازن" }); const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => importMovements(input.rows, scope.projectId)); }),
     update: writePermissionProcedure("inventory")
       .input(itemInput.partial().extend({ id: z.number().int().positive() }))
-      .mutation(async ({ input, ctx }) => { const existing = await safe(() => getItemById(input.id)); if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" }); assertWarehouseAccess(ctx.permissions, [existing.warehouseId, input.warehouseId]); const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); assertItemInProject(existing, scope.projectId); if (input.warehouseId != null) await assertWarehousesInProject(scope.projectId, [input.warehouseId]); const result = await safe(() => updateItem(input)); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "update", entity: "item", entityId: input.id, details: input }); return result; }),
+      .mutation(async ({ input, ctx }) => {
+        const diagnosticContext = {
+          requestId: ctx.req.get("x-vercel-id") ?? ctx.req.get("x-request-id") ?? undefined,
+          itemId: input.id,
+        };
+        const existing = await runItemUpdateDatabaseStep(
+          { ...diagnosticContext, stage: "loadItem" },
+          () => getItemById(input.id)
+        );
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "الصنف غير موجود" });
+        assertWarehouseAccess(ctx.permissions, [existing.warehouseId, input.warehouseId]);
+        const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
+        assertItemInProject(existing, scope.projectId); if (input.warehouseId != null) await assertWarehousesInProject(scope.projectId, [input.warehouseId]);
+        const result = await runItemUpdateDatabaseStep(
+          { ...diagnosticContext, stage: "updateItem" },
+          () => updateItem(input)
+        );
+        await runItemUpdateDatabaseStep(
+          { ...diagnosticContext, stage: "createAuditLog" },
+          () => createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "update", entity: "item", entityId: input.id, details: input })
+        );
+        return result;
+      }),
     renameCategory: writePermissionProcedure("inventory")
       .input(z.object({ warehouseId: z.number().int().positive(), fromCategory: z.string().trim().min(1).max(120), toCategory: z.string().trim().min(1).max(120) }))
       .mutation(async ({ input, ctx }) => { assertWarehouseAccess(ctx.permissions, [input.warehouseId]); const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertWarehousesInProject(scope.projectId, [input.warehouseId]); const result = await safe(() => renameWarehouseItemCategory(input)); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "update", entity: "item_category", entityId: input.warehouseId, details: { ...input, updatedCount: result.updatedCount } }); return result; }),
