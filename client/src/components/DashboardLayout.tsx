@@ -298,7 +298,7 @@ const menuItems = [
   { icon: ClipboardList, label: "تقرير الجرد الشامل", path: "/inventory-audit" },
   { icon: ArrowDownToLine, label: "إضافات المخزون", path: "/additions" },
   { icon: ArrowUpFromLine, label: "أذونات الصرف", path: "/disbursements" },
-  { icon: Building2, label: "منصرفات المشروع اليوم", path: "/project-work-center" },
+  { icon: Building2, label: "الأذونات المسجلة اليوم", path: "/project-work-center" },
   { icon: ArrowLeftRight, label: "التحويلات والمرتجعات", path: "/transfers" },
   { icon: BellRing, label: "التنبيهات", path: "/alerts" },
   { icon: MessageCircle, label: "محادثات فريق العمل", path: "/chat" },
