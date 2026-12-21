@@ -7,7 +7,7 @@ let excelJsPromise: Promise<ExcelJsModule> | null = null;
 export const loadPdfTools = () => { void fetchArabicFontData(); return pdfToolsPromise ??= Promise.all([import("jspdf"), import("jspdf-autotable")]).then(([jspdf, table]) => ({ jsPDF: jspdf.jsPDF, autoTable: table.default })); };
 export const loadExcelJs = () => excelJsPromise ??= import("exceljs");
 import type { InventoryExportItem } from "./inventoryExport";
-import { buildInventoryPdfRows, filterInventoryExportRows, sortInventoryRowsByCategory, USED_RETURN_CONDITION_LABEL } from "./inventoryExport";
+import { buildInventoryPdfRows, filterInventoryExportRows, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, USED_RETURN_CONDITION_LABEL } from "./inventoryExport";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "./inventoryExportRuntime";
 import { formatInventoryDate, inventoryDateKey } from "./inventoryDate";
 import { formatQuantity } from "./numberFormat";
@@ -467,10 +467,10 @@ async function cropPdfImageToSquare(dataUrl: string, size = 96) {
   } catch { return dataUrl; }
 }
 
-export async function buildInventoryPdf(rows: InventoryExportItem[] | null | undefined, options: { columns?: ExportColumnKey[]; logo?: string | null; date?: Date; title?: string; summary?: string | string[]; includeCategoryValueChart?: boolean; executiveForecasts?: ExecutiveForecastPdfRow[]; excludeZeroStock?: boolean; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean } = {}) {
+export async function buildInventoryPdf(rows: InventoryExportItem[] | null | undefined, options: { columns?: ExportColumnKey[]; logo?: string | null; date?: Date; title?: string; summary?: string | string[]; includeCategoryValueChart?: boolean; executiveForecasts?: ExecutiveForecastPdfRow[]; excludeZeroStock?: boolean; categoryFilter?: string | string[]; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean } = {}) {
   const { jsPDF, autoTable } = await loadPdfTools();
   const rawRows = Array.isArray(rows) ? rows : [];
-  const safeRows = sortInventoryRowsByCategory(filterInventoryExportRows(rawRows.filter((row): row is InventoryExportItem => Boolean(row && typeof row === "object" && Object.values(row).some(value => value !== null && value !== undefined && String(value).trim() !== ""))), { excludeZeroStock: options.excludeZeroStock !== false }));
+  const safeRows = sortInventoryRowsByCategory(filterInventoryExportRows(rawRows.filter((row): row is InventoryExportItem => Boolean(row && typeof row === "object" && Object.values(row).some(value => value !== null && value !== undefined && String(value).trim() !== ""))), { category: options.categoryFilter, excludeZeroStock: options.excludeZeroStock !== false }));
   const isExecutive = Boolean(options.executiveForecasts);
   const forecastByCode = new Map((options.executiveForecasts ?? []).map(row => [String(row.code), row]));
   const keys = selected(inventoryExportColumns, options.columns);
@@ -495,22 +495,41 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, options.title ?? "تقرير المخزون - Smart Inventory", resolvedLogo, options.date, options.summary);
   let contentY = getReportHeaderHeight(options.summary);
-  const filteredStockTotal = enriched.reduce((sum, row) => sum + Number(row.currentStock ?? 0), 0);
-  const filteredValueTotal = enriched.reduce((sum, row) => sum + Number(row.totalValue ?? 0), 0);
-  const summaryCards = [
-    ["الأصناف بعد الفلترة", enriched.length, [232, 247, 246] as [number, number, number]],
-    ["إجمالي الرصيد", filteredStockTotal, [255, 248, 235] as [number, number, number]],
-    ["قيمة المخزون", formatPdfCurrency(filteredValueTotal), [232, 242, 250] as [number, number, number]],
-  ] as const;
+  const balanceTotals = summarizeInventoryBalanceTotals(enriched);
+  const categoryFilterValues = (Array.isArray(options.categoryFilter) ? options.categoryFilter : options.categoryFilter == null ? [] : [options.categoryFilter])
+    .map(category => String(category ?? "").trim()).filter(category => category && category !== "all");
+  const rowCategories = Array.from(new Set(enriched.map(row => String(row.category ?? "").trim()).filter(Boolean))).sort((left, right) => left.localeCompare(right, "ar"));
+  const categorySummary = categoryFilterValues.length
+    ? categoryFilterValues.join("، ")
+    : options.categoryFilter !== undefined ? "كل التصنيفات" : rowCategories.join("، ") || "بدون تصنيف";
   const cardGap = 8;
-  const cardWidth = (doc.internal.pageSize.getWidth() - 72 - cardGap * (summaryCards.length - 1)) / summaryCards.length;
-  summaryCards.forEach(([label, value, color], index) => {
+  const cardWidth = (doc.internal.pageSize.getWidth() - 72 - cardGap * 2) / 3;
+  doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(8.2);
+  const categoryLines = doc.splitTextToSize(categorySummary, cardWidth - 18) as string[];
+  const cardHeight = Math.max(56, 30 + categoryLines.length * 10);
+  const summaryCards = [
+    { kind: "balances", label: "إجمالي الرصيد", color: [255, 248, 235] as [number, number, number] },
+    { kind: "categories", label: "التصنيفات المفلترة", color: [232, 247, 246] as [number, number, number] },
+    { kind: "count", label: "الأصناف بعد الفلترة", color: [232, 242, 250] as [number, number, number] },
+  ] as const;
+  summaryCards.forEach((card, index) => {
     const x = 36 + index * (cardWidth + cardGap);
-    doc.setFillColor(...color); doc.setDrawColor(...PDF_THEME.line); doc.roundedRect(x, contentY + 2, cardWidth, 34, 6, 6, "FD");
-    doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(7.5); doc.setTextColor(...PDF_THEME.muted); doc.text(shapeArabic(doc, label), x + cardWidth / 2, contentY + 14, { align: "center" });
-    doc.setFontSize(11); doc.setTextColor(...PDF_THEME.ink); doc.text(shapeArabic(doc, typeof value === "number" ? formatQuantity(value) : value), x + cardWidth / 2, contentY + 28, { align: "center" });
+    doc.setFillColor(...card.color); doc.setDrawColor(...PDF_THEME.line); doc.roundedRect(x, contentY + 2, cardWidth, cardHeight, 6, 6, "FD");
+    doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(7.5); doc.setTextColor(...PDF_THEME.muted); doc.text(shapeArabic(doc, card.label), x + cardWidth / 2, contentY + 14, { align: "center" });
+    doc.setTextColor(...PDF_THEME.ink);
+    if (card.kind === "balances") {
+      doc.setFontSize(8.8);
+      doc.text(shapeArabic(doc, `إجمالي الرصيد بالعدد: ${formatQuantity(balanceTotals.count)}`), x + cardWidth / 2, contentY + 31, { align: "center", maxWidth: cardWidth - 14 });
+      doc.text(shapeArabic(doc, `إجمالي الرصيد بالمتر: ${formatQuantity(balanceTotals.meters)}`), x + cardWidth / 2, contentY + 45, { align: "center", maxWidth: cardWidth - 14 });
+    } else if (card.kind === "categories") {
+      doc.setFontSize(categoryLines.length > 2 ? 7 : 8.2);
+      categoryLines.forEach((line, lineIndex) => doc.text(shapeArabic(doc, line), x + cardWidth / 2, contentY + 30 + lineIndex * 10, { align: "center", maxWidth: cardWidth - 18 }));
+    } else {
+      doc.setFontSize(11);
+      doc.text(shapeArabic(doc, formatQuantity(enriched.length)), x + cardWidth / 2, contentY + 36, { align: "center" });
+    }
   });
-  contentY += 46;
+  contentY += cardHeight + 12;
   if (isExecutive && options.executiveForecasts?.length) {
     const forecastRows = options.executiveForecasts.slice(0, 8);
     doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(11); doc.setTextColor(16, 42, 67);
@@ -547,7 +566,7 @@ export async function buildInventoryPdf(rows: InventoryExportItem[] | null | und
   autoTable(doc, { startY: contentY, margin: { left: 36, right: 36, bottom: 52 }, tableWidth, rowPageBreak: "avoid", head: [tableKeys.map(key => shapeArabic(doc, pdfLabels[key] ?? key))], body, columnStyles, styles: { font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: isExecutive ? 7.7 : 8.5, cellPadding: isExecutive ? 3.5 : 5, halign: "right", overflow: "linebreak", minCellHeight: includeImages ? 31 : 21, textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.45 }, headStyles: { fillColor: [248, 250, 252], textColor: [16, 42, 67], lineColor: [148, 163, 184], lineWidth: 0.6, font: getArabicPdfFont(doc), fontStyle: "bold", fontSize: 8, halign: "center", cellPadding: 4 }, alternateRowStyles: { fillColor: [246, 250, 251] }, didParseCell: data => { if (data.section === "body" && tableKeys[data.column.index] === "image") { data.cell.styles.minCellHeight = 31; data.cell.styles.cellPadding = 2; } }, willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); }, didDrawCell: data => { if (data.section !== "body" || tableKeys[data.column.index] !== "image") return; const image = enriched[data.row.index]?.imageDataUrl; const size = Math.min(26, Math.max(18, data.cell.height - 5), Math.max(18, data.cell.width - 5)); const x = data.cell.x + (data.cell.width - size) / 2; const y = data.cell.y + (data.cell.height - size) / 2; if (image) { try { doc.addImage(image, getPdfImageFormat(image), x, y, size, size); return; } catch {} } doc.setFillColor(232, 241, 242); doc.roundedRect(x, y, size, size, 3, 3, "F"); doc.setTextColor(13, 79, 98); doc.setFont(getArabicPdfFont(doc), "bold"); doc.setFontSize(7); doc.text("صورة", x + size / 2, y + size / 2 + 2, { align: "center" }); } });
   return finalizeReportPdf(doc, options.title ?? "تقرير المخزون - Smart Inventory", options.date);
 }
-export async function downloadInventoryPdf(rows: InventoryExportItem[], options: { columns?: ExportColumnKey[]; logo?: string | null; date?: Date; title?: string; summary?: string | string[]; watermarkEnabled?: boolean } = {}) { const doc = await buildInventoryPdf(rows, options); savePdfFile(doc, "smart-inventory-stock.pdf"); }
+export async function downloadInventoryPdf(rows: InventoryExportItem[], options: { columns?: ExportColumnKey[]; logo?: string | null; date?: Date; title?: string; summary?: string | string[]; categoryFilter?: string | string[]; watermarkEnabled?: boolean } = {}) { const doc = await buildInventoryPdf(rows, options); savePdfFile(doc, "smart-inventory-stock.pdf"); }
 async function downloadMovementPdfLegacy(rows: MovementExportItem[], options: { columns?: ExportColumnKey[]; logo?: string | null } = {}) { const keys = selected(movementPdfExportColumns, options.columns); const enriched = await Promise.all(rows.map(async row => ({ ...row, imageDataUrl: (await fetchImageAsset(row.imageUrl))?.dataUrl, documentImageDataUrl: (await fetchImageAsset(row.documentImageUrl))?.dataUrl }))); await pdfTable(enriched, keys, "smart-inventory-disbursements-returns.pdf", "تقرير حركات المخزون - Smart Inventory", await resolveLogo(options.logo)); }
 
 export { buildInventoryPdfRows };

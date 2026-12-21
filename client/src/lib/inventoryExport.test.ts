@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, sortInventoryRowsByCategory, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -29,6 +29,24 @@ describe("filterInventoryExportRows", () => {
     ];
     expect(filterInventoryExportRows(rows, { category: "سيراميك" }).map(item => item.code)).toEqual(["CER-1", "CER-3"]);
     expect(filterInventoryExportRows(rows, { category: "سيراميك", excludeZeroStock: false }).map(item => item.code)).toEqual(["CER-1", "CER-2", "CER-3"]);
+  });
+
+  it("filters by multiple selected categories", () => {
+    const rows = [row("CER-1", "بلاط", "سيراميك"), row("ELE-1", "كشاف", "كهرباء"), row("STE-1", "حديد", "حديد")];
+    expect(filterInventoryExportRows(rows, { category: ["سيراميك", "كهرباء"] }).map(item => item.code)).toEqual(["CER-1", "ELE-1"]);
+  });
+});
+
+describe("summarizeInventoryBalanceTotals", () => {
+  it("aggregates count and meter stocks while ignoring unrelated units", () => {
+    expect(summarizeInventoryBalanceTotals([
+      { unit: "عدد", currentStock: 3370 },
+      { unit: "قطعة", currentStock: 12 },
+      { unit: "متر", currentStock: 100.288 },
+      { unit: "م²", currentStock: 23625 },
+      { unit: "طن", currentStock: 8 },
+      { unit: "عدد", currentStock: Number.NaN },
+    ])).toEqual({ count: 3382, meters: 23725.288 });
   });
 });
 

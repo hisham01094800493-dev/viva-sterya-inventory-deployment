@@ -1,3 +1,5 @@
+import { normalizeMeasurementUnit } from "./measurementUnits";
+
 export type InventoryExportItem = {
   id?: number;
   code: string;
@@ -126,19 +128,37 @@ export function consolidateInventoryRows(items: InventoryExportItem[]) {
 /** يطبق نطاق شاشة تقرير المخزون قبل إنشاء PDF أو Excel. */
 export function filterInventoryExportRows(
   items: InventoryExportItem[],
-  options: { category?: string; search?: string; excludeZeroStock?: boolean } = {},
+  options: { category?: string | string[]; search?: string; excludeZeroStock?: boolean } = {},
 ) {
-  const category = String(options.category ?? "").trim();
+  const rawCategories = Array.isArray(options.category) ? options.category : [options.category];
+  const selectedCategories = rawCategories.map(category => String(category ?? "").trim()).filter(Boolean);
+  const includesAllCategories = selectedCategories.includes("all");
+  const selectedCategoryNames = selectedCategories.filter(category => category !== "all");
   const search = String(options.search ?? "").trim().toLocaleLowerCase("ar-EG");
   const excludeZeroStock = options.excludeZeroStock !== false;
   return items.filter(item => {
-    const categoryMatches = !category || category === "all" || String(item.category ?? "").trim() === category;
+    const categoryMatches = includesAllCategories || selectedCategoryNames.length === 0 || selectedCategoryNames.includes(String(item.category ?? "").trim());
     const searchable = `${String(item.code ?? "")} ${String(item.name ?? "")}`.toLocaleLowerCase("ar-EG");
     const searchMatches = !search || searchable.includes(search);
     const stock = Number(item.currentStock ?? 0);
     const stockMatches = !excludeZeroStock || !Number.isFinite(stock) || Math.abs(stock) > 0.000001;
     return categoryMatches && searchMatches && stockMatches;
   });
+}
+
+const COUNT_MEASUREMENT_UNITS = new Set(["عدد", "قطعة", "قطعه", "حبة", "حبه", "وحدة", "وحده", "pc", "pcs", "piece", "pieces"]);
+
+export function summarizeInventoryBalanceTotals(rows: Array<{ unit?: string | null; currentStock?: unknown }>) {
+  let count = 0;
+  let meters = 0;
+  for (const row of rows) {
+    const unit = normalizeMeasurementUnit(row.unit).trim().toLocaleLowerCase("ar-EG").replace(/[\s\u200e\u200f]/g, "");
+    const stock = Number(row.currentStock ?? 0);
+    if (!Number.isFinite(stock)) continue;
+    if (COUNT_MEASUREMENT_UNITS.has(unit)) count += stock;
+    else if (unit === "م" || unit === "م²") meters += stock;
+  }
+  return { count, meters };
 }
 
 export function buildInventoryExportRows(items: InventoryExportItem[]) {
