@@ -1,6 +1,11 @@
 export type ImageContentType = "image/jpeg" | "image/png" | "image/webp";
 export type CompressedImage = { dataBase64: string; contentType: ImageContentType; fileName: string; originalSize: number; compressedSize: number };
 
+export async function snapshotImageFile(file: File): Promise<File> {
+  const bytes = await file.arrayBuffer();
+  return new File([bytes], file.name || "image", { type: file.type, lastModified: file.lastModified });
+}
+
 export function getCompressionDimensions(width: number, height: number, maxDimension = 1600) {
   const scale = Math.min(1, maxDimension / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };

@@ -326,7 +326,12 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
         : (key === "cartonCount" || key === "palletCount") ? (row[key] ?? calculateInventoryPackaging(row)[key] ?? "—")
         : row[key as keyof InventoryExportItem] ?? "—",
     ])));
-    excelRow.height = 28;
+    const wrappedLineCount = keys.reduce((maxLines, key, index) => {
+      if (!["name", "category", "condition"].includes(key)) return maxLines;
+      const textLength = String(excelRow.getCell(index + 1).value ?? "").length;
+      return Math.max(maxLines, Math.ceil(Math.max(1, textLength) / defs[key].width));
+    }, 1);
+    excelRow.height = Math.max(28, wrappedLineCount * 15 + 8);
     excelRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
       const key = keys[columnNumber - 1];
       cell.font = { name: "Arial", size: 10, color: { argb: "FF102A43" } };
@@ -344,7 +349,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
         if (asset) {
           const imageId = workbook.addImage({ buffer: asset.buffer, extension: asset.extension });
           sheet.addImage(imageId, { tl: { col: keys.indexOf(imageKey), row: excelRow.number - 1 }, ext: { width: 52, height: 52 } });
-          excelRow.height = 44;
+          excelRow.height = Math.max(excelRow.height ?? 28, 44);
         }
       }
     }
