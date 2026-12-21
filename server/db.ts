@@ -1685,20 +1685,14 @@ export async function listItemsPaged(
     db.select({ total: count() }).from(items).where(whereClause),
   ]);
   const total = Number(totalRows[0]?.total ?? 0);
-  const [warehouseMetaRows, projectMetaRows] = await Promise.all([
-    rows.length ? db.select({ id: warehouses.id, name: warehouses.name }).from(warehouses).where(inArray(warehouses.id, rows.map(item => item.warehouseId).filter((id): id is number => id != null))) : Promise.resolve([]),
-    rows.length ? db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, rows.map(item => item.projectId).filter((id): id is number => id != null))) : Promise.resolve([]),
-  ]);
-  const warehouseNames = new Map(warehouseMetaRows.map(row => [row.id, row.name]));
+  const projectMetaRows = rows.length
+    ? await db.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, rows.map(item => item.projectId).filter((id): id is number => id != null)))
+    : [];
   const projectNames = new Map(projectMetaRows.map(row => [row.id, row.name]));
   for (const item of rows) {
     const projectName = projectNames.get(item.projectId ?? -1) ?? "";
-    const warehouseName = warehouseNames.get(item.warehouseId ?? -1) ?? "";
-    const projectText = projectName.toLocaleLowerCase("ar-EG");
-    const warehouseText = warehouseName.toLocaleLowerCase("ar-EG");
     (item as any).projectName = projectName;
-    (item as any).warehouseName = warehouseName;
-    (item as any).condition = (projectText.includes("lotus") || projectText.includes("louts") || projectText.includes("لوتس")) && (warehouseText.includes("مرتجع") || warehouseText.includes("مرتجعات") || warehouseText.includes("return")) ? "used_return" : null;
+    (item as any).condition = null;
   }
   const itemCodes = rows.map(item => item.code);
   const [warehouseBalanceRows, additionRows, disbursementRows] = await Promise.all([
@@ -1716,8 +1710,11 @@ export async function listItemsPaged(
       ? db
           .select({
             projectId: additions.projectId,
+            warehouseId: additions.warehouseId,
             itemCode: additions.itemCode,
             quantity: additions.quantity,
+            intakeType: additions.intakeType,
+            itemCondition: additions.itemCondition,
           })
           .from(additions)
           .where(
@@ -1767,6 +1764,16 @@ export async function listItemsPaged(
     warehouseBalanceRows,
     allowedWarehouseIds
   );
+  const usedAssetItemKeys = new Set(
+    additionRows
+      .filter(row => row.intakeType === "used_asset" || Boolean(row.itemCondition?.trim()))
+      .map(row => `${row.projectId ?? "null"}:${row.warehouseId ?? "null"}:${row.itemCode}`)
+  );
+  for (const item of resolvedItems) {
+    (item as any).condition = usedAssetItemKeys.has(`${item.projectId ?? "null"}:${item.warehouseId ?? "null"}:${item.code}`)
+      ? "used_return"
+      : null;
+  }
   return {
     items: resolvedItems,
     total,
