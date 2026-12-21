@@ -981,7 +981,9 @@ export function MovementDialog({ kind, open, onOpenChange, editing, onSaved, def
         for (const line of additionalLines) {
           const code = line.itemCode.trim();
           const quantity = Number(line.quantity);
-          if (!code || !Number.isFinite(quantity) || quantity === 0 || ((kind === "disbursements" || kind === "additions" || kind === "transfers") && !line.warehouseId)) throw new Error("راجع كود وكمية واختر مخزن كل صف إضافي أو مرتجع");
+          const warehouseId = Number(line.warehouseId);
+          const requiresWarehouse = kind === "disbursements" || kind === "transfers";
+          if (!code || !Number.isFinite(quantity) || quantity === 0 || (requiresWarehouse && (!Number.isInteger(warehouseId) || warehouseId <= 0))) throw new Error("راجع كود وكمية واختر مخزن كل صف إضافي أو مرتجع");
           const item = await utils.items.getByCode.fetch({ code });
           if (!item) throw new Error(`كود الصنف ${code} غير مسجل في دليل الأصناف`);
           if (kind === "disbursements") {

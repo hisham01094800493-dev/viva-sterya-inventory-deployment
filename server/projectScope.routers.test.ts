@@ -11,6 +11,7 @@ import {
   getPermitDetails,
   getReportDataset,
   hasAdditionPermitNumber,
+  getWarehouseProjectIds,
   importItems,
   importMovements,
   listAdditions,
@@ -34,6 +35,7 @@ vi.mock("./db", async () => {
     getPermitDetails: vi.fn(),
     getReportDataset: vi.fn(),
     hasAdditionPermitNumber: vi.fn(),
+    getWarehouseProjectIds: vi.fn(),
     importItems: vi.fn(),
     importMovements: vi.fn(),
     listAdditions: vi.fn(),
@@ -99,6 +101,10 @@ describe("project scoping in inventory reads", () => {
     vi.mocked(getCompanyInventoryAuditReport).mockResolvedValue({} as never);
     vi.mocked(getInventoryReportStockRows).mockResolvedValue([] as never);
     vi.mocked(getBuildingCostComparison).mockResolvedValue({} as never);
+    vi.mocked(getWarehouseProjectIds).mockResolvedValue([
+      { id: 101, projectId: 9 },
+      { id: 102, projectId: 9 },
+    ] as never);
     vi.mocked(importItems).mockResolvedValue({ created: 0, updated: 0, total: 0 } as never);
     vi.mocked(importMovements).mockResolvedValue({ imported: 0, failed: 0, errors: [] } as never);
   });
@@ -147,7 +153,7 @@ describe("project scoping in inventory reads", () => {
     const caller = appRouter.createCaller(createContext());
     const input = {
       date: "2026-11-06", eznNum: "ADD-BATCH-1", store: null, clientRequestId: "batch-request-id-123456",
-      lines: [{ itemCode: "A-1", quantity: 2 }, { itemCode: "B-2", quantity: 3 }],
+      lines: [{ itemCode: "A-1", quantity: 2, warehouseId: 101 }, { itemCode: "B-2", quantity: 3, warehouseId: 102 }],
     };
     await expect(caller.additions.createBatch(input)).resolves.toMatchObject({ count: 2 });
     expect(createAdditionBatch).toHaveBeenCalledWith({ ...input, projectId: 9, userId: 1, userName: "Scope User" });
