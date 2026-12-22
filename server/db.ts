@@ -1232,39 +1232,55 @@ async function nextItemCode(tx: any, warehouseId?: number | null, projectId?: nu
 export async function listItems(
   search?: string,
   warehouseId?: number,
-  projectId?: number | null
+  projectId?: number | null,
+  allowedWarehouseIds: number[] = []
 ) {
   const db = await requireDb();
   const normalizedSearch = search?.trim();
-  const projectCondition =
-    projectId == null ? undefined : eq(items.projectId, projectId);
-  if (!normalizedSearch) {
-    const conditions = [];
-    if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
-    if (projectCondition) conditions.push(projectCondition);
-    return db
-      .select()
-      .from(items)
-      .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(items.updatedAt));
+  const conditions = [];
+  if (normalizedSearch) {
+    const pattern = `%${normalizedSearch}%`;
+    conditions.push(
+      or(
+        like(items.code, pattern),
+        like(items.name, pattern),
+        like(items.tone, pattern),
+        like(items.specGroupKey, pattern)
+      )
+    );
   }
-
-  const pattern = `%${normalizedSearch}%`;
-  const conditions = [
-    or(
-      like(items.code, pattern),
-      like(items.name, pattern),
-      like(items.tone, pattern),
-      like(items.specGroupKey, pattern)
-    ),
-  ];
   if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
-  if (projectCondition) conditions.push(projectCondition);
-  return db
+  if (allowedWarehouseIds.length)
+    conditions.push(inArray(items.warehouseId, allowedWarehouseIds));
+  if (projectId != null) conditions.push(eq(items.projectId, projectId));
+
+  const itemRows = await db
     .select()
     .from(items)
-    .where(and(...conditions))
+    .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(items.updatedAt));
+  if (!itemRows.length) return itemRows;
+
+  const balanceConditions = [
+    inArray(itemWarehouseBalances.itemId, itemRows.map(item => item.id)),
+    allowedWarehouseIds.length
+      ? inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds)
+      : undefined,
+  ].filter(Boolean);
+  const warehouseBalanceRows = await db
+    .select({
+      itemId: itemWarehouseBalances.itemId,
+      warehouseId: itemWarehouseBalances.warehouseId,
+      currentStock: itemWarehouseBalances.currentStock,
+    })
+    .from(itemWarehouseBalances)
+    .where(and(...balanceConditions));
+
+  return resolveItemListCurrentStocks(
+    itemRows,
+    warehouseBalanceRows,
+    allowedWarehouseIds
+  );
 }
 
 export async function getInventoryReportStockRows(
@@ -2054,14 +2070,45 @@ export async function getWarehouseItemCards(
   );
 }
 
-export async function getItemByCode(code: string) {
+export async function getItemByCode(
+  code: string,
+  allowedWarehouseIds: number[] = [],
+  projectId?: number | null
+) {
   const db = await requireDb();
   const rows = await db
     .select()
     .from(items)
-    .where(eq(items.code, normalizeItemCode(code)))
+    .where(
+      and(
+        eq(items.code, normalizeItemCode(code)),
+        projectId != null ? eq(items.projectId, projectId) : undefined
+      )
+    )
     .limit(1);
-  return rows[0];
+  const item = rows[0];
+  if (!item) return undefined;
+
+  const balanceConditions = [
+    eq(itemWarehouseBalances.itemId, item.id),
+    allowedWarehouseIds.length
+      ? inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds)
+      : undefined,
+  ].filter(Boolean);
+  const warehouseBalanceRows = await db
+    .select({
+      itemId: itemWarehouseBalances.itemId,
+      warehouseId: itemWarehouseBalances.warehouseId,
+      currentStock: itemWarehouseBalances.currentStock,
+    })
+    .from(itemWarehouseBalances)
+    .where(and(...balanceConditions));
+
+  return resolveItemListCurrentStocks(
+    [item],
+    warehouseBalanceRows,
+    allowedWarehouseIds
+  )[0];
 }
 
 function normalizeItemSpecOrThrow(input: ItemSpecInput) {
@@ -2083,6 +2130,8 @@ export async function createItem(input: {
   reorderLevel?: number;
   category?: string | null;
   unit?: string | null;
+  palletAreaM2?: number | string | null;
+  quantityPerCarton?: number | string | null;
   unitPrice?: number;
   imageKey?: string | null;
   imageUrl?: string | null;
@@ -2131,6 +2180,8 @@ export async function createItem(input: {
         reorderLevel: fromScaled(reorder),
         category: input.category?.trim() || null,
         unit: input.unit?.trim() || null,
+        palletAreaM2: input.palletAreaM2 == null ? null : fromScaled(toScaled(input.palletAreaM2)),
+        quantityPerCarton: input.quantityPerCarton == null ? null : fromScaled(toScaled(input.quantityPerCarton)),
         unitPrice: fromMoneyScaled(unitPrice),
         imageKey: input.imageKey?.trim() || null,
         imageUrl: input.imageUrl?.trim() || null,
@@ -2334,6 +2385,8 @@ export async function updateItem(input: {
   reorderLevel?: number;
   category?: string | null;
   unit?: string | null;
+  palletAreaM2?: number | string | null;
+  quantityPerCarton?: number | string | null;
   unitPrice?: number;
   imageKey?: string | null;
   imageUrl?: string | null;
@@ -2390,6 +2443,8 @@ export async function updateItem(input: {
     if (input.tilesPerCarton !== undefined) updates.tilesPerCarton = input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton));
     if (input.areaPerCarton !== undefined) updates.areaPerCarton = input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton));
     if (input.cartonsPerPallet !== undefined) updates.cartonsPerPallet = input.cartonsPerPallet == null ? null : fromScaled(toScaled(input.cartonsPerPallet));
+    if (input.quantityPerCarton !== undefined) updates.quantityPerCarton = input.quantityPerCarton == null ? null : fromScaled(toScaled(input.quantityPerCarton));
+    if (input.palletAreaM2 !== undefined) updates.palletAreaM2 = input.palletAreaM2 == null ? null : fromScaled(toScaled(input.palletAreaM2));
 
     if (input.code !== undefined) updates.code = normalizeItemCode(input.code);
     if (input.name !== undefined) updates.name = normalizeItemName(input.name);

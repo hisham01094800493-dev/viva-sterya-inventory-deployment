@@ -12,7 +12,7 @@ import { downloadBlobFile, getExportImageExtension, savePdfFile } from "./invent
 import { formatInventoryDate, inventoryDateKey } from "./inventoryDate";
 import { formatQuantity } from "./numberFormat";
 import { formatDisbursementPurpose, splitMixedArabicLatinForPdf } from "./movementPurpose";
-import { calculateInventoryPackaging } from "./inventoryExport";
+import { calculateInventoryPackaging, calculateItemCardPackaging } from "./inventoryExport";
 import type { StockVarianceRow } from "./stockVariance";
 import type { AccountItemSummary } from "./accountStatementGrouping";
 
@@ -880,6 +880,61 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
     willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
   });
 
+  const packagingSummary = calculateItemCardPackaging(card.item);
+  const packagingCardsY = Number((doc as any).lastAutoTable?.finalY ?? 150) + 8;
+  const packagingCardHeight = 58;
+  const packagingCardGap = 7;
+  const packagingCardWidth = (contentWidth - packagingCardGap * 2) / 3;
+  const stockUnit = packagingSummary.itemUnit;
+  const noPackagingData = "بيانات التعبئة غير مسجلة";
+  const balancePackagingValue = !packagingSummary.hasPackageData
+    ? noPackagingData
+    : packagingSummary.stock < 0
+      ? `رصيد سالب ${formatQuantity(packagingSummary.stock)} ${stockUnit}`
+      : packagingSummary.fullPallets !== null
+        ? `${formatQuantity(packagingSummary.fullPallets)} بالتة + ${formatQuantity(packagingSummary.loosePackages ?? 0)} ${packagingSummary.packageName}`
+        : `${formatQuantity(packagingSummary.fullPackages ?? 0)} ${packagingSummary.packageName}`;
+  const balancePackagingNote = packagingSummary.hasPackageData && packagingSummary.remainder !== null && packagingSummary.stock >= 0
+    ? packagingSummary.remainder > 0.000001
+      ? `المتبقي بعد العبوات: ${formatQuantity(packagingSummary.remainder)} ${stockUnit}`
+      : `الباقي: 0 ${stockUnit}`
+    : "يعرض العبوات الكاملة فقط دون تقريب لأعلى";
+  const packageContentValue = packagingSummary.hasPackageData
+    ? `${formatQuantity(packagingSummary.displayPackageQuantity ?? 0)} ${packagingSummary.packageUnit} / ${packagingSummary.packageName}`
+    : noPackagingData;
+  const packageContentNote = packagingSummary.tilesPerPackage
+    ? `${formatQuantity(packagingSummary.tilesPerPackage)} بلاطة / كرتونة`
+    : packagingSummary.packagesPerPallet
+      ? `${formatQuantity(packagingSummary.packagesPerPallet)} ${packagingSummary.packageName} / بالتة`
+      : "سجّل المحتوى الفعلي للعبوة في بيانات الصنف";
+  const packageUnitNote = packagingSummary.hasPackageData
+    ? `${packagingSummary.packageName}: ${formatQuantity(packagingSummary.displayPackageQuantity ?? 0)} ${packagingSummary.packageUnit}`
+    : "لا يتم افتراض وزن أو محتوى قياسي";
+  const packagingCards = [
+    { title: "الرصيد المتبقي بالتعبئة", value: balancePackagingValue, note: balancePackagingNote },
+    { title: "محتوى العبوة", value: packageContentValue, note: packageContentNote },
+    { title: "وحدة الصنف", value: stockUnit, note: packageUnitNote },
+  ];
+  packagingCards.forEach((summary, index) => {
+    const x = sideMargin + (2 - index) * (packagingCardWidth + packagingCardGap);
+    doc.setFillColor(247, 251, 252);
+    doc.setDrawColor(185, 212, 217);
+    doc.roundedRect(x, packagingCardsY, packagingCardWidth, packagingCardHeight, 6, 6, "FD");
+    doc.setFont(getArabicPdfFont(doc), "bold");
+    doc.setTextColor(13, 79, 98);
+    doc.setFontSize(7.3);
+    doc.text(shapeArabic(doc, summary.title), x + packagingCardWidth / 2, packagingCardsY + 14, { align: "center" });
+    doc.setTextColor(16, 42, 67);
+    doc.setFontSize(8.2);
+    const valueLines = doc.splitTextToSize(shapeArabic(doc, summary.value), packagingCardWidth - 12).slice(0, 2);
+    doc.text(valueLines, x + packagingCardWidth / 2, packagingCardsY + 29, { align: "center" });
+    doc.setTextColor(91, 111, 121);
+    doc.setFontSize(6.3);
+    const noteLines = doc.splitTextToSize(shapeArabic(doc, summary.note), packagingCardWidth - 12).slice(0, 2);
+    doc.text(noteLines, x + packagingCardWidth / 2, packagingCardsY + 45, { align: "center" });
+  });
+  const packagingCardBottomY = packagingCardsY + packagingCardHeight;
+
   const allRows = buildItemCardMovementRows(card);
   const rows = options.movementFilter && options.movementFilter !== "all" ? allRows.filter(row => row.movement === options.movementFilter) : allRows;
   // التقرير المطبوع يحتفظ فقط بأعمدة الحركة المطلوبة، بدون سعر الوحدة أو إجمالي السعر.
@@ -890,7 +945,7 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
   const columnLabels: Record<typeof columns[number], string> = { date: "التاريخ", detail: "البيان", purpose: "اللُّزوم", permitNumber: "رقم الإذن", movement: "الحركة", openingStock: "الرصيد الأول", addition: "الإضافة", returned: "المرتجع", disbursement: "الصرف", runningStock: "الرصيد الإجمالي" };
   const visualColumns = [...columns].reverse();
   const values: Record<typeof columns[number], (row: ItemCardMovementPdfRow) => string> = { date: row => row.date, detail: row => row.detail, purpose: row => row.purpose || "—", permitNumber: row => row.permitNumber, movement: row => row.movement, openingStock: row => row.openingStock === null ? "—" : formatQuantity(row.openingStock), addition: row => row.addition ? formatQuantity(row.addition) : "—", returned: row => row.returned ? formatQuantity(row.returned) : "—", disbursement: row => row.disbursement ? formatQuantity(row.disbursement) : "—", runningStock: row => row.runningStock === null ? "—" : formatQuantity(row.runningStock) };
-  const startY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 180;
+  const startY = packagingCardBottomY + 9;
   const movementColors: Record<ItemCardMovementKind, [number, number, number]> = { "رصيد أولي": [232, 242, 250], "إضافة": [255, 255, 255], "صرف": [255, 255, 255], "مرتجع": [255, 255, 255], "تحويل": [255, 255, 255] };
   const dateColumnIndex = visualColumns.indexOf("date");
   const quantityColumnIndices = visualColumns.map((key, index) => [key, index] as const).filter(([key]) => ["openingStock", "addition", "returned", "disbursement", "runningStock"].includes(key)).map(([, index]) => index);

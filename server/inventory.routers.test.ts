@@ -152,7 +152,7 @@ describe("inventory tRPC routers", () => {
     const caller = appRouter.createCaller(createContext());
     const result = await caller.items.getByCode({ code: "10001" });
     expect(result).toMatchObject({ code: "10001", name: "صنف تجريبي", unitPrice: "12.50" });
-    expect(getItemByCode).toHaveBeenCalledWith("10001");
+    expect(getItemByCode).toHaveBeenCalledWith("10001", [], null);
   });
 
   it("returns the complete item card with movement groups", async () => {
@@ -225,6 +225,6 @@ describe("inventory tRPC routers", () => {
     vi.mocked(listItems).mockResolvedValue([{ id: 1, code: "A-1" }] as any);
     const caller = appRouter.createCaller(createContext());
     await expect(caller.items.list({ search: "A-1" })).resolves.toEqual([{ id: 1, code: "A-1" }]);
-    expect(listItems).toHaveBeenCalledWith("A-1", undefined, null);
+    expect(listItems).toHaveBeenCalledWith("A-1", undefined, null, []);
   });
 });

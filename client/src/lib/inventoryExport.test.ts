@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -94,5 +94,53 @@ describe("calculateInventoryPackaging", () => {
   it("returns null when packaging data is incomplete", () => {
     expect(calculateInventoryPackaging({ currentStock: 20, unit: "م²", areaPerCarton: null, tilesPerCarton: null, cartonsPerPallet: null })).toEqual({ cartonCount: null, palletCount: null });
     expect(calculateInventoryPackaging({ currentStock: 0, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: null, palletCount: null });
+  });
+});
+
+describe("calculateItemCardPackaging", () => {
+  it("decomposes ceramic balance into full cartons and an exact square-meter remainder", () => {
+    expect(calculateItemCardPackaging({ currentStock: 10, unit: "م²", itemType: "ceramic", areaPerCarton: 1.44, tilesPerCarton: 8, cartonsPerPallet: 48 })).toMatchObject({
+      packageName: "كرتونة",
+      packageUnit: "م²",
+      fullPackages: 6,
+      fullPallets: 0,
+      loosePackages: 6,
+      remainder: 1.36,
+      tilesPerPackage: 8,
+    });
+  });
+
+  it("converts explicitly entered kg per cement sack into stored tonnes and exact bags/pallets", () => {
+    const storedQuantity = packagingQuantityInputToBase(50, "طن");
+    expect(storedQuantity).toBe(0.05);
+    expect(packagingQuantityBaseToInput(storedQuantity, "طن")).toBe("50");
+    expect(calculateItemCardPackaging({ currentStock: 1.27, unit: "طن", quantityPerCarton: storedQuantity, cartonsPerPallet: 20 })).toMatchObject({
+      packageName: "شكارة",
+      packageUnit: "كجم",
+      displayPackageQuantity: 50,
+      fullPackages: 25,
+      fullPallets: 1,
+      loosePackages: 5,
+      remainder: 0.02,
+    });
+  });
+
+  it("does not infer a package size from a unit or stock balance alone", () => {
+    expect(calculateItemCardPackaging({ currentStock: 10, unit: "طن" })).toMatchObject({
+      packageName: "شكارة",
+      hasPackageData: false,
+      fullPackages: null,
+      fullPallets: null,
+      remainder: null,
+    });
+  });
+
+  it("derives legacy ceramic carton area from explicit pallet area and carton count", () => {
+    expect(calculateItemCardPackaging({ currentStock: 100, unit: "م²", palletAreaM2: 50, cartonsPerPallet: 40 })).toMatchObject({
+      packageQuantity: 1.25,
+      fullPackages: 80,
+      fullPallets: 2,
+      loosePackages: 0,
+    });
   });
 });

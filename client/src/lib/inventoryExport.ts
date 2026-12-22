@@ -190,3 +190,80 @@ export function buildInventoryPdfRows(items: InventoryExportItem[], format: (val
     item.imageUrl ? `<img src="${item.imageUrl}" alt="${item.name}" style="width:48px;height:48px;object-fit:cover;border-radius:8px" />` : "—",
   ]);
 }
+
+const TONNE_UNITS = new Set(["طن", "ton", "tons", "tonne", "tonnes", "metricton"]);
+
+export function isTonneMeasurementUnit(value: unknown) {
+  const unit = normalizeMeasurementUnit(value).toLocaleLowerCase("en").replace(/[\s\u200e\u200f]/g, "");
+  return TONNE_UNITS.has(unit);
+}
+
+/** quantityPerCarton is stored in the item's stock unit; the form uses kg for tonne-based items. */
+export function packagingQuantityInputToBase(value: unknown, itemUnit: unknown) {
+  const quantity = Number(value);
+  if (!Number.isFinite(quantity) || quantity <= 0) return null;
+  return isTonneMeasurementUnit(itemUnit) ? quantity / 1000 : quantity;
+}
+
+export function packagingQuantityBaseToInput(value: unknown, itemUnit: unknown) {
+  const quantity = Number(value);
+  if (!Number.isFinite(quantity) || quantity <= 0) return "";
+  return String(isTonneMeasurementUnit(itemUnit) ? quantity * 1000 : quantity);
+}
+
+export function itemPackagingLabels(item: Pick<InventoryExportItem, "unit" | "category"> & { itemType?: string | null }) {
+  const unit = normalizeMeasurementUnit(item.unit);
+  const compactUnit = unit.toLocaleLowerCase("ar-EG").replace(/[\s\u200e\u200f]/g, "");
+  const isArea = ["م²", "م2", "م٢", "مترمربع", "متر²"].includes(compactUnit);
+  const isCement = isTonneMeasurementUnit(unit);
+  const packageName = item.itemType === "ceramic" || isArea ? "كرتونة" : isCement ? "شكارة" : "عبوة";
+  const packageUnit = isCement ? "كجم" : unit || "وحدة";
+  return { itemUnit: unit || "وحدة", packageName, packageUnit, isArea, isTonne: isCement };
+}
+
+/** Exact decomposition for the item-card balance; unlike report estimates, never rounds up. */
+export function calculateItemCardPackaging(item: Pick<InventoryExportItem,
+  "currentStock" | "unit" | "category" | "quantityPerCarton" | "tilesPerCarton" | "areaPerCarton" | "palletAreaM2" | "cartonsPerPallet"
+> & { itemType?: string | null }) {
+  const labels = itemPackagingLabels(item);
+  const stock = Number(item.currentStock ?? 0);
+  const cartonsPerPallet = Number(item.cartonsPerPallet ?? 0);
+  const palletAreaM2 = Number(item.palletAreaM2 ?? 0);
+  const areaPerCarton = Number(item.areaPerCarton ?? 0);
+  const quantityPerCarton = Number(item.quantityPerCarton ?? 0);
+  const tilesPerCarton = Number(item.tilesPerCarton ?? 0);
+  const derivedAreaPerCarton = areaPerCarton > 0
+    ? areaPerCarton
+    : labels.isArea && palletAreaM2 > 0 && cartonsPerPallet > 0
+      ? palletAreaM2 / cartonsPerPallet
+      : 0;
+  const packageQuantity = labels.isArea
+    ? derivedAreaPerCarton || quantityPerCarton
+    : quantityPerCarton || tilesPerCarton;
+  const hasPackageData = Number.isFinite(packageQuantity) && packageQuantity > 0;
+  const positiveStock = Number.isFinite(stock) && stock > 0 ? stock : 0;
+  const epsilon = 1e-9;
+  const fullPackages = hasPackageData ? Math.floor((positiveStock + epsilon) / packageQuantity) : null;
+  const fullPallets = fullPackages !== null && cartonsPerPallet > 0
+    ? Math.floor(fullPackages / cartonsPerPallet)
+    : null;
+  const loosePackages = fullPackages !== null
+    ? fullPallets === null ? fullPackages : fullPackages - fullPallets * cartonsPerPallet
+    : null;
+  const remainder = fullPackages !== null
+    ? Math.max(0, Number((positiveStock - fullPackages * packageQuantity).toFixed(9)))
+    : null;
+  return {
+    ...labels,
+    stock,
+    hasPackageData,
+    packageQuantity: hasPackageData ? packageQuantity : null,
+    displayPackageQuantity: hasPackageData ? (labels.isTonne ? packageQuantity * 1000 : packageQuantity) : null,
+    tilesPerPackage: tilesPerCarton > 0 ? tilesPerCarton : null,
+    packagesPerPallet: cartonsPerPallet > 0 ? cartonsPerPallet : null,
+    fullPackages,
+    fullPallets,
+    loosePackages,
+    remainder,
+  };
+}
