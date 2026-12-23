@@ -259,16 +259,16 @@ export function getCurrentBalanceCardDetails(items: CurrentBalanceItem[]) {
 
 function StatCard({ label, value, detail, icon: Icon, tone, onClick }: { label: string; value: string; detail: string; icon: typeof Boxes; tone: "teal" | "gold" | "rose" | "blue"; onClick?: () => void }) {
   const tones = {
-    teal: "bg-[#e7f3f1] text-[#0d4f62]",
-    gold: "bg-[#fff4df] text-[#a96821]",
-    rose: "bg-[#fff0ed] text-[#bd5147]",
-    blue: "bg-[#eaf1fb] text-[#3c6395]",
+    teal: "home-stat-icon--teal",
+    gold: "home-stat-icon--gold",
+    rose: "home-stat-icon--rose",
+    blue: "home-stat-icon--blue",
   };
   return (
     <Card onClick={onClick} onKeyDown={event => { if (onClick && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onClick(); } }} tabIndex={onClick ? 0 : undefined} role={onClick ? "button" : undefined} className={`home-stat-card home-surface h-full border border-[#dce7ee] bg-white shadow-[0_8px_22px_rgba(18,44,84,0.045)] ${onClick ? "cursor-pointer transition-all hover:-translate-y-0.5 hover:border-[#9fcbd0] hover:shadow-[0_12px_28px_rgba(18,44,84,0.1)] focus:outline-none focus:ring-2 focus:ring-[#0d7180] focus:ring-offset-2" : ""}`}>
       <CardContent className="p-3 sm:p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className={`home-stat-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}><Icon className="h-4.5 w-4.5" strokeWidth={2.4} /></div>
+          <div className={`home-stat-icon ${tones[tone]} flex h-10 w-10 shrink-0 items-center justify-center rounded-xl lg:h-11 lg:w-11`}><Icon className="h-[18px] w-[18px] lg:h-5 lg:w-5" strokeWidth={2.4} /></div>
           <span className="text-right text-[10px] font-bold text-slate-400 sm:text-[11px]">{detail}</span>
         </div>
         <p className="mt-2.5 text-[11px] font-bold leading-5 text-slate-600 sm:mt-3 sm:text-sm">{label}</p>

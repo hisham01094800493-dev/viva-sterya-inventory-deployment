@@ -276,7 +276,7 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton type="button" onClick={() => toggleGroup(group.id)} tooltip={group.label} className={`smart-interactive group h-14 rounded-2xl px-3 text-[13px] font-black transition-all duration-200 ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${groupActive ? "smart-sidebar-group-trigger-active" : ""}`} aria-expanded={groupExpanded}>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all ${SIDEBAR_VISUAL_CLASSES.icon}`}><GroupIcon className="h-[18px] w-[18px]" /></span>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all lg:h-10 lg:w-10 ${SIDEBAR_VISUAL_CLASSES.icon}`}><GroupIcon className="h-[18px] w-[18px] lg:h-5 lg:w-5" /></span>
               <span className="min-w-0 flex-1 text-right"><span className="block truncate">{group.label}</span><span className="mt-0.5 block truncate text-[10px] font-semibold opacity-65">{group.description}</span></span>
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${groupExpanded ? "rotate-180" : ""}`} />
             </SidebarMenuButton>
@@ -289,7 +289,7 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
               const active = isNavigationPathActive(item.path, location);
               return <SidebarMenuItem key={item.path}>
                 <SidebarMenuButton type="button" isActive={active} onClick={() => navigateItem(item.path)} tooltip={item.label} aria-current={active ? "page" : undefined} className={`smart-interactive h-10 rounded-xl px-3 text-xs font-bold ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${active ? SIDEBAR_VISUAL_CLASSES.activeNavigationItem : ""} ${pressedPath === item.path ? "smart-sidebar-click-flash" : ""}`}>
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-white/45"><ItemIcon className="h-3.5 w-3.5" /></span><span className="truncate">{item.label}</span>
+                  <span className="smart-sidebar-subicon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg lg:h-7 lg:w-7"><ItemIcon className="h-3.5 w-3.5 lg:h-4 lg:w-4" /></span><span className="truncate">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>;
             })}

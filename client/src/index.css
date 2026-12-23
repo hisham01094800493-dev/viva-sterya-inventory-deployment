@@ -3890,3 +3890,132 @@ svg {
     transform: none !important;
   }
 }
+
+/* نظام أيقونات موحد على مستوى التطبيق:
+   شارة ملونة بتدرج خفيف وظل ناعم حول كل أيقونة، حجم ثابت مريح للمس،
+   وألوان مميزة لكل معنى (تركوازي للمخزون، ذهبي للتنبيهات، أحمر للصرف...).
+   الألوان متظبطة للوضع النهاري والليلي، والحجم بيكبر شوية على الشاشات الكبيرة. */
+@layer components {
+  .smart-sidebar-nav-icon,
+  .smart-sidebar-subicon,
+  .home-stat-icon {
+    flex-shrink: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 14px rgba(5, 39, 53, 0.16);
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), filter 180ms ease;
+  }
+
+  .smart-sidebar-nav-icon svg,
+  .smart-sidebar-subicon svg,
+  .home-stat-icon svg {
+    display: block;
+  }
+
+  /* أيقونات كروت الإحصائيات بألوانها المميزة */
+  .home-stat-icon--teal {
+    background: linear-gradient(135deg, #2bb3a3, #0d7180);
+    color: #ffffff;
+  }
+
+  .home-stat-icon--gold {
+    background: linear-gradient(135deg, #f5c27b, #d08a3b);
+    color: #4a2f0e;
+  }
+
+  .home-stat-icon--rose {
+    background: linear-gradient(135deg, #e07a6b, #bd5147);
+    color: #ffffff;
+  }
+
+  .home-stat-icon--blue {
+    background: linear-gradient(135deg, #5b8fd4, #3c6395);
+    color: #ffffff;
+  }
+
+  .home-stat-card:hover .home-stat-icon {
+    transform: scale(1.07) rotate(-2deg);
+  }
+
+  /* أيقونات عناصر السايدبار الفرعية: شارة تركوازية فاتحة مميزة */
+  .smart-sidebar-subicon {
+    background: linear-gradient(135deg, rgba(225, 249, 248, 0.95), rgba(174, 226, 227, 0.8));
+    border: 1px solid rgba(255, 255, 255, 0.74);
+    color: #05687a;
+  }
+
+  .smart-sidebar-subicon svg {
+    filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.6));
+  }
+
+  .smart-sidebar-nav-item:hover .smart-sidebar-subicon,
+  .smart-sidebar-nav-item-active .smart-sidebar-subicon {
+    transform: scale(1.08);
+  }
+
+  .smart-sidebar-nav-item-active .smart-sidebar-subicon {
+    background: linear-gradient(135deg, #ffe7af, #f6c96f);
+    color: #704718;
+  }
+
+  /* الوضع الليلي: نفس الهوية اللونية لكن بإشراقة أعلى عشان تفضل واضحة */
+  .dark .home-stat-icon--teal {
+    background: linear-gradient(135deg, #35c4b5, #0d7180);
+    color: #eafaf7;
+  }
+
+  .dark .home-stat-icon--gold {
+    background: linear-gradient(135deg, #f8cf8a, #d08a3b);
+    color: #3f2a14;
+  }
+
+  .dark .home-stat-icon--rose {
+    background: linear-gradient(135deg, #e8887a, #bd5147);
+    color: #fff3f0;
+  }
+
+  .dark .home-stat-icon--blue {
+    background: linear-gradient(135deg, #6ea3e0, #3c6395);
+    color: #eef4ff;
+  }
+
+  .dark .smart-sidebar-subicon {
+    background: linear-gradient(145deg, rgba(41, 119, 130, 0.62), rgba(19, 77, 91, 0.7));
+    border-color: rgba(170, 239, 237, 0.18);
+    color: #a8f4ee;
+  }
+
+  .dark .smart-sidebar-subicon svg {
+    filter: none;
+  }
+
+  .dark .smart-sidebar-nav-item-active .smart-sidebar-subicon {
+    background: linear-gradient(145deg, #ffe7af, #f6c96f);
+    color: #704718;
+  }
+
+  .dark .smart-sidebar-nav-icon svg {
+    filter: none;
+  }
+}
+
+/* الشاشات الكبيرة: ظل أعمق شوية للأيقونات عشان تبرز أكتر */
+@media (min-width: 1024px) {
+  .smart-sidebar-nav-icon,
+  .smart-sidebar-subicon,
+  .home-stat-icon {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 18px rgba(5, 39, 53, 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smart-sidebar-nav-icon,
+  .smart-sidebar-subicon,
+  .home-stat-icon {
+    transition: none !important;
+  }
+
+  .home-stat-card:hover .home-stat-icon,
+  .smart-sidebar-nav-item:hover .smart-sidebar-subicon,
+  .smart-sidebar-nav-item-active .smart-sidebar-subicon {
+    transform: none !important;
+  }
+}

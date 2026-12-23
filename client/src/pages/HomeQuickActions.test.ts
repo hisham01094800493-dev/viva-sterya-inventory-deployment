@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const homeSource = readFileSync("client/src/pages/Home.tsx", "utf8");
 const inventorySource = readFileSync("client/src/pages/InventoryPages.tsx", "utf8");
 const projectAdditionsSource = readFileSync("client/src/pages/ProjectAdditionsCenterPage.tsx", "utf8");
+const dashboardSource = readFileSync("client/src/components/DashboardLayout.tsx", "utf8");
 const cssSource = readFileSync("client/src/index.css", "utf8");
 
 describe("quick action icons", () => {
@@ -51,5 +52,43 @@ describe("quick action icons", () => {
     expect(projectAdditionsSource).toContain("project-addition-icon");
     expect(projectAdditionsSource).toContain("<ArrowDownToLine");
     expect(projectAdditionsSource).not.toContain("<Plus className=\"h-4 w-4\" />إذن إضافة جديد");
+  });
+});
+
+describe("unified app icon system", () => {
+  it("يعطي كروت الإحصائيات أيقونات ملونة مميزة لكل معنى", () => {
+    expect(homeSource).toContain("home-stat-icon--teal");
+    expect(homeSource).toContain("home-stat-icon--gold");
+    expect(homeSource).toContain("home-stat-icon--rose");
+    expect(homeSource).toContain("home-stat-icon--blue");
+    expect(homeSource).toContain("h-10 w-10");
+    expect(homeSource).toContain("lg:h-11 lg:w-11");
+    expect(cssSource).toContain(".home-stat-icon--teal");
+    expect(cssSource).toContain(".home-stat-icon--gold");
+    expect(cssSource).toContain(".home-stat-icon--rose");
+    expect(cssSource).toContain(".home-stat-icon--blue");
+  });
+
+  it("يعطي عناصر السايدبار الفرعية شارة أيقونة موحدة بدل خلفية بيضاء باهتة", () => {
+    expect(dashboardSource).toContain("smart-sidebar-subicon");
+    expect(dashboardSource).not.toContain("bg-white/45");
+    expect(dashboardSource).toContain("h-6 w-6");
+    expect(dashboardSource).toContain("lg:h-7 lg:w-7");
+    expect(cssSource).toContain(".smart-sidebar-subicon");
+    expect(cssSource).toContain(".dark .smart-sidebar-subicon");
+    expect(cssSource).toContain(".dark .home-stat-icon--gold");
+    expect(cssSource).toContain(".dark .home-stat-icon--rose");
+  });
+
+  it("يكبر أيقونات مجموعات السايدبار على الشاشات الكبيرة بشكل متوازن", () => {
+    expect(dashboardSource).toContain("h-9 w-9");
+    expect(dashboardSource).toContain("lg:h-10 lg:w-10");
+    expect(dashboardSource).toContain("lg:h-5 lg:w-5");
+  });
+
+  it("يحافظ على أحجام متوازنة مش كبيرة أوي في كل الأيقونات", () => {
+    expect(homeSource).not.toContain("lg:h-12 lg:w-12");
+    expect(dashboardSource).not.toContain("lg:h-[22px]");
+    expect(dashboardSource).not.toContain("lg:h-11 lg:w-11");
   });
 });
