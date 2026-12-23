@@ -27,6 +27,7 @@ import {
   Eye,
   ArrowUpRight,
   Plus,
+  PackagePlus,
   RefreshCcw,
   RotateCcw,
   Warehouse,
@@ -135,7 +136,7 @@ function QuickCalculator() {
   const press = (key: string) => key === "=" ? calculate() : isOperator(key) ? appendOperator(key) : appendNumber(key);
 
   return <Dialog open={open} onOpenChange={setOpen}>
-    <Button type="button" variant="outline" size="icon" onClick={() => setOpen(true)} className="home-calculator-trigger h-10 w-10 rounded-xl border-white/35 bg-white/10 text-white hover:bg-white/18 hover:text-white" aria-label="فتح الآلة الحاسبة" title="آلة حاسبة"><Calculator className="h-4.5 w-4.5" /></Button>
+    <Button type="button" variant="outline" onClick={() => setOpen(true)} className="home-calculator-trigger home-quick-action home-quick-calculator h-11 gap-2 rounded-xl border-white/35 bg-white/10 px-3 text-sm font-bold text-white shadow-sm backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-white/20 hover:text-white active:translate-y-0 sm:px-3.5 lg:h-12 lg:px-4 lg:text-[15px]" aria-label="فتح الآلة الحاسبة" title="آلة حاسبة"><span className="home-quick-action-icon home-quick-calculator-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-inner lg:h-8 lg:w-8"><Calculator className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={2.4} /></span>آلة حاسبة</Button>
     <DialogContent className="home-calculator-dialog max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl overflow-y-auto rounded-[2rem] border p-3 shadow-2xl sm:w-[calc(100vw-2rem)] sm:p-5" dir="rtl">
       <div className="home-calculator-handle" aria-hidden="true" />
       <DialogHeader className="sr-only"><DialogTitle>الآلة الحاسبة</DialogTitle><DialogDescription>آلة حاسبة سريعة وحاسبة للخامات تشمل السيراميك والحديد.</DialogDescription></DialogHeader>
@@ -504,10 +505,10 @@ export default function Home() {
                   </DialogContent>
                 </Dialog>
               </div>
-              {!isReadOnly && <div className="flex flex-wrap gap-2">
-                <Button onClick={() => setLocation("/additions")} className="h-10 rounded-xl bg-white px-3.5 text-sm font-bold text-[#0d4f62] hover:bg-[#f5f7f8]"><Plus className="ml-1.5 h-4 w-4" />إضافة وارد</Button>
-                <Button onClick={() => setLocation("/disbursements")} variant="outline" className="h-10 rounded-xl border-white/25 bg-white/10 px-3.5 text-sm font-bold text-white hover:bg-white/15 hover:text-white"><ArrowUpFromLine className="ml-1.5 h-4 w-4" />إذن صرف</Button>
-                <Button onClick={() => setLocation("/items?create=1")} variant="outline" className="h-10 rounded-xl border-[#f5c27b]/55 bg-[#f5c27b]/15 px-3.5 text-sm font-bold text-white hover:bg-[#f5c27b]/25 hover:text-white"><Boxes className="ml-1.5 h-4 w-4" />إضافة صنف جديد</Button>
+              {!isReadOnly && <div className="home-quick-actions flex flex-wrap gap-2 lg:gap-2.5">
+                <Button onClick={() => setLocation("/additions")} className="home-quick-action home-quick-addition h-11 gap-2 rounded-xl bg-white px-3 text-sm font-bold text-[#0d4f62] shadow-sm transition hover:-translate-y-0.5 hover:bg-[#f5f7f8] active:translate-y-0 sm:px-3.5 lg:h-12 lg:px-4 lg:text-[15px]"><span className="home-quick-action-icon home-quick-addition-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-inner lg:h-8 lg:w-8"><ArrowDownToLine className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={2.4} /></span>إضافة وارد</Button>
+                <Button onClick={() => setLocation("/disbursements")} variant="outline" className="home-quick-action home-quick-disbursement h-11 gap-2 rounded-xl border-white/25 bg-white/10 px-3 text-sm font-bold text-white shadow-sm backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-white/20 hover:text-white active:translate-y-0 sm:px-3.5 lg:h-12 lg:px-4 lg:text-[15px]"><span className="home-quick-action-icon home-quick-disbursement-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-inner lg:h-8 lg:w-8"><ArrowUpFromLine className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={2.4} /></span>إذن صرف</Button>
+                <Button onClick={() => setLocation("/items?create=1")} variant="outline" className="home-quick-action home-quick-new-item h-11 gap-2 rounded-xl border-[#f5c27b]/55 bg-[#f5c27b]/15 px-3 text-sm font-bold text-white shadow-sm backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-[#f5c27b]/25 hover:text-white active:translate-y-0 sm:px-3.5 lg:h-12 lg:px-4 lg:text-[15px]"><span className="home-quick-action-icon home-quick-new-item-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-inner lg:h-8 lg:w-8"><PackagePlus className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={2.4} /></span>إضافة صنف جديد</Button>
                 <QuickCalculator />
                 <div className="flex items-center gap-2 rounded-xl border border-violet-300/50 bg-violet-500/20 px-2 py-1.5 text-white"><GeminiSearchButton /><span className="hidden text-xs font-black sm:inline">Gemini</span></div>
               </div>}

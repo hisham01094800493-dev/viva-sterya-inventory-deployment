@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowDownToLine, Building2, CalendarDays, ChevronLeft, ChevronRight, Edit3, Loader2, Plus, RefreshCw, Warehouse } from "lucide-react";
+import { ArrowDownToLine, Building2, CalendarDays, ChevronLeft, ChevronRight, Edit3, Loader2, RefreshCw, Warehouse } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { PageHeader } from "@/components/patterns/PageHeader";
@@ -87,7 +87,7 @@ export default function ProjectAdditionsCenterPage() {
         eyebrow="PROJECT OPERATIONS / DAILY ADDITIONS"
         title="مركز الإضافات اليومي للمشروع"
         description="سجّل إضافات اليوم للمشروع النشط وتابع الأذونات والكميات. تستخدم الشاشة أصناف المشروع ومخازنه وأكوادها نفسها، ولا تنشئ قوائم مكررة."
-        actions={<Button type="button" onClick={() => { setEditingMovement(undefined); setDialogOpen(true); }} disabled={!projectReady || !canWrite} className="h-11 w-full rounded-xl bg-[#0d4f62] px-5 font-black text-white hover:bg-[#0a4150] sm:w-auto"><Plus className="h-4 w-4" />إذن إضافة جديد</Button>}
+        actions={<Button type="button" onClick={() => { setEditingMovement(undefined); setDialogOpen(true); }} disabled={!projectReady || !canWrite} className="project-addition-create-button h-11 w-full gap-2 rounded-xl bg-[#0d4f62] px-4 font-black text-white hover:bg-[#0a4150] sm:w-auto sm:px-5 lg:h-12 lg:px-6 lg:text-[15px]"><span className="inventory-action-icon project-addition-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-inner lg:h-8 lg:w-8"><ArrowDownToLine className="h-4 w-4 lg:h-5 lg:w-5" strokeWidth={2.4} /></span>إذن إضافة جديد</Button>}
       />
 
       <Card className="overflow-hidden rounded-2xl border-[#b9d4d9] bg-gradient-to-l from-[#eff8f7] via-white to-[#f8fbfc] shadow-[0_12px_32px_rgba(18,44,84,.06)]">

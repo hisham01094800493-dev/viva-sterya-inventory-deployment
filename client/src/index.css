@@ -3782,3 +3782,111 @@ svg {
 .receipt-draft-editor .row-overlay-field {
   font-size: clamp(8px, 1.35vw, 11px);
 }
+
+/* أيقونات الإجراءات السريعة: حاسبة، إضافة وارد، إذن صرف، إضافة صنف.
+   الشارة الملونة حول الأيقونة تخلي الزر واضح من أول نظرة على الموبايل
+   والشاشات الكبيرة، وألوانها متظبطة للوضع النهاري والليلي. */
+@layer components {
+  .home-quick-action-icon,
+  .inventory-action-icon {
+    flex-shrink: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 10px rgba(5, 39, 53, 0.18);
+  }
+
+  .home-quick-action-icon svg,
+  .inventory-action-icon svg {
+    display: block;
+  }
+
+  .home-quick-calculator-icon,
+  .home-quick-new-item-icon,
+  .inventory-new-item-icon {
+    background: linear-gradient(135deg, #f8cf8a, #f0b95e);
+    color: #0d4f62;
+  }
+
+  .home-quick-addition-icon,
+  .project-addition-icon {
+    background: linear-gradient(135deg, #18a37f, #0d806c);
+    color: #ffffff;
+  }
+
+  .home-quick-disbursement-icon {
+    background: linear-gradient(135deg, #d96a5b, #bd5147);
+    color: #ffffff;
+  }
+
+  .movement-action-icon {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  }
+
+  .home-quick-action:hover .home-quick-action-icon,
+  .home-quick-action:hover .inventory-action-icon,
+  .inventory-create-item-button:hover .inventory-action-icon,
+  .movement-page-new-button:hover .movement-action-icon,
+  .project-addition-create-button:hover .project-addition-icon {
+    transform: scale(1.06);
+  }
+
+  .home-quick-action-icon,
+  .inventory-action-icon {
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* الوضع الليلي: الشارات تفضل واضحة ومشروقة على الخلفية الغامقة */
+  .dark .home-quick-calculator-icon,
+  .dark .home-quick-new-item-icon,
+  .dark .inventory-new-item-icon {
+    background: linear-gradient(135deg, #f5c27b, #e0a23f);
+    color: #142d30;
+  }
+
+  .dark .home-quick-addition-icon,
+  .dark .project-addition-icon {
+    background: linear-gradient(135deg, #2bb673, #0d806c);
+    color: #ffffff;
+  }
+
+  .dark .home-quick-disbursement-icon {
+    background: linear-gradient(135deg, #e07a6b, #bd5147);
+    color: #ffffff;
+  }
+
+  .dark .movement-action-icon {
+    background: rgba(255, 255, 255, 0.16);
+    color: #eaf8f7;
+  }
+
+  .dark .home-quick-action:hover .home-quick-action-icon,
+  .dark .home-quick-action:hover .inventory-action-icon,
+  .dark .inventory-create-item-button:hover .inventory-action-icon,
+  .dark .movement-page-new-button:hover .movement-action-icon,
+  .dark .project-addition-create-button:hover .project-addition-icon {
+    filter: brightness(1.12);
+  }
+}
+
+/* الشاشات الكبيرة: الأزرار تكبر شوية والشارة تاخد مساحتها الطبيعية */
+@media (min-width: 1024px) {
+  .home-quick-action-icon,
+  .inventory-action-icon {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 14px rgba(5, 39, 53, 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-quick-action-icon,
+  .inventory-action-icon {
+    transition: none !important;
+  }
+
+  .home-quick-action:hover .home-quick-action-icon,
+  .home-quick-action:hover .inventory-action-icon,
+  .inventory-create-item-button:hover .inventory-action-icon,
+  .movement-page-new-button:hover .movement-action-icon,
+  .project-addition-create-button:hover .project-addition-icon {
+    transform: none !important;
+  }
+}
