@@ -6,7 +6,7 @@ import {
   ArrowUpFromLine,
   Building2,
   BellRing,
-  Search,
+  Sparkles,
   MessageCircle,
   ClipboardCheck,
   FileBarChart,
@@ -97,29 +97,37 @@ export function snapQuickActionsToNearestEdge(position: { x: number; y: number }
   return { ...clamped, x: edge === "left" ? 8 : rightX, y: bottomY, edge } as const;
 }
 
-export function GoogleSearchButton() {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState(() => window.localStorage.getItem("smart-inventory-google-search-query") ?? "");
-  const close = () => setOpen(false);
-  const submit = () => {
-    const value = query.trim();
-    if (value.length < 2) return;
-    window.localStorage.setItem("smart-inventory-google-search-query", value);
-    const url = new URL("https://www.google.com/search");
-    url.searchParams.set("q", value);
-    window.open(url.toString(), "_blank", "noopener,noreferrer");
-  };
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
-  return <>
-    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} className="inline-flex gap-1.5 rounded-xl border-[#b8dce2] bg-white/80 px-2 text-[10px] font-black text-[#075b68] sm:px-3 sm:text-xs dark:border-cyan-900 dark:bg-slate-900/80 dark:text-cyan-200" title="البحث في Google"><Search className="h-4 w-4" /><span className="hidden sm:inline">بحث Google</span></Button>
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent dir="rtl" className="flex min-h-[100dvh] w-screen max-w-none flex-col items-center justify-center rounded-none border-0 bg-white p-5 sm:min-h-0 sm:h-[560px] sm:w-[min(92vw,920px)] sm:rounded-[2rem] sm:border sm:border-[#e2e8f0] sm:p-12 dark:bg-slate-950 dark:sm:border-slate-700"><div className="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6"><Button type="button" variant="outline" size="icon" onClick={close} className="h-9 w-9 rounded-xl border-[#efb8b8] text-red-700" aria-label="إغلاق البحث"><X className="h-4 w-4" /></Button></div><div className="w-full max-w-3xl text-center"><div className="mb-8 select-none text-5xl font-medium tracking-[-0.08em] text-[#4285f4] sm:text-7xl"><span>G</span><span className="text-[#ea4335]">o</span><span className="text-[#fbbc05]">o</span><span className="text-[#4285f4]">g</span><span className="text-[#34a853]">l</span><span className="text-[#ea4335]">e</span></div><div className="flex h-14 items-center gap-3 rounded-full border border-[#dfe1e5] bg-white px-5 shadow-[0_1px_6px_rgba(32,33,36,.18)] transition focus-within:shadow-[0_1px_10px_rgba(32,33,36,.28)] dark:border-slate-700 dark:bg-slate-900"><Search className="h-5 w-5 shrink-0 text-slate-400" /><input autoFocus value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter") submit(); }} placeholder="ابحث في Google" className="min-w-0 flex-1 bg-transparent text-base text-slate-700 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500" aria-label="البحث في Google" /></div><div className="mt-7 flex flex-wrap justify-center gap-3"><Button type="button" onClick={submit} className="h-11 rounded-lg bg-[#f8f9fa] px-6 text-sm font-medium text-[#202124] shadow-sm hover:border-[#dadce0] hover:bg-[#f8f9fa]">بحث Google</Button><Button type="button" onClick={() => { setQuery(""); window.localStorage.removeItem("smart-inventory-google-search-query"); }} className="h-11 rounded-lg bg-[#f8f9fa] px-6 text-sm font-medium text-[#202124] shadow-sm hover:border-[#dadce0] hover:bg-[#f8f9fa]">مسح</Button></div><p className="mt-8 text-xs text-slate-400">اضغط Enter أو زر بحث Google لفتح صفحة Google الطبيعية.</p></div></DialogContent></Dialog>
-  </>;
+export const GEMINI_URL = "https://gemini.google.com/app";
+
+export function GeminiSparkleIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12 2c.7 5.2 2.1 8.1 4.6 9.4 1.2.6 2.7.6 5.4.6-2.7 0-4.2.1-5.4.6C14.1 13.9 12.7 16.8 12 22c-.7-5.2-2.1-8.1-4.6-9.4C6.2 12.1 4.7 12 2 12c2.7 0 4.2-.1 5.4-.6C9.9 10.1 11.3 7.2 12 2Z" />
+      <path d="M19.5 2.5c.25 1.9.75 2.95 1.7 3.4.45.2 1 .2 1.8.2-.8 0-1.35.05-1.8.2-.95.45-1.45 1.5-1.7 3.4-.25-1.9-.75-2.95-1.7-3.4-.45-.15-1-.2-1.8-.2.8 0 1.35 0 1.8-.2.95-.45 1.45-1.5 1.7-3.4Z" opacity=".65" />
+    </svg>
+  );
 }
+
+export function GeminiSearchButton() {
+  const openGemini = () => window.open(GEMINI_URL, "_blank", "noopener,noreferrer");
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={openGemini}
+      className="inline-flex h-auto flex-col items-center gap-0.5 rounded-xl border-[#c4b5fd] bg-gradient-to-b from-[#f5f3ff] to-[#ede9fe] px-2.5 py-1.5 text-[#6d28d9] shadow-sm transition hover:-translate-y-0.5 hover:from-[#ede9fe] hover:to-[#ddd6fe] active:scale-95 dark:border-violet-800 dark:from-violet-950 dark:to-violet-900 dark:text-violet-200"
+      title="فتح Gemini"
+      aria-label="فتح Gemini"
+    >
+      <GeminiSparkleIcon className="h-4 w-4" />
+      <span className="text-[9px] font-black leading-none tracking-wide" dir="ltr">gmini</span>
+    </Button>
+  );
+}
+
+/** @deprecated Kept as an alias so existing imports keep working. */
+export const GoogleSearchButton = GeminiSearchButton;
 
 function CommandPalette({ onNavigate, canCreateItems }: { onNavigate: (path: string) => void; canCreateItems: boolean }) {
   const [open, setOpen] = useState(false);

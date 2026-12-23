@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildGovernanceNavigationItems, buildMobileNavigationItems, buildNavigationGroups, canAccessMigrationImport, canAccessProjectDailyWork, isNavigationPathActive, SIDEBAR_VISUAL_CLASSES } from "./DashboardLayout";
+import { buildGovernanceNavigationItems, buildMobileNavigationItems, buildNavigationGroups, canAccessMigrationImport, canAccessProjectDailyWork, GEMINI_URL, isNavigationPathActive, SIDEBAR_VISUAL_CLASSES } from "./DashboardLayout";
+
+describe("Gemini search shortcut", () => {
+  it("opens Gemini directly from the home banner button", () => {
+    expect(GEMINI_URL).toBe("https://gemini.google.com/app");
+  });
+});
 
 describe("buildGovernanceNavigationItems", () => {
   it("exposes the migration import link to admins only", () => {
