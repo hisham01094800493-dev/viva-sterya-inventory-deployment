@@ -16,6 +16,7 @@ import {
   getSettingValue,
   listItems,
   updateTransfer,
+  updateItem,
 } from "./db";
 
 vi.mock("./db", async () => {
@@ -33,6 +34,7 @@ vi.mock("./db", async () => {
     getSettingValue: vi.fn(),
     listItems: vi.fn(),
     updateTransfer: vi.fn(),
+    updateItem: vi.fn(),
     getItemById: vi.fn(),
     getMovementWarehouseIds: vi.fn(),
     getMovementSnapshot: vi.fn(),
@@ -68,7 +70,7 @@ function createContext(role: "user" | "admin" = "user"): TrpcContext {
   };
   return {
     user,
-    req: { protocol: "https", headers: {} } as TrpcContext["req"],
+    req: { protocol: "https", headers: {}, get: () => undefined } as TrpcContext["req"],
     res: {} as TrpcContext["res"],
   };
 }
@@ -94,6 +96,23 @@ describe("inventory tRPC routers", () => {
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(createDisbursement).not.toHaveBeenCalled();
+  });
+
+  it("rejects fractional cartons per pallet to match the integer column", async () => {
+    const caller = appRouter.createCaller(createContext());
+    await expect(
+      caller.items.update({ id: 1, cartonsPerPallet: 10.5 }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(updateItem).not.toHaveBeenCalled();
+  });
+
+  it("accepts a positive integer cartons per pallet", async () => {
+    vi.mocked(getItemById).mockResolvedValue({ id: 1, warehouseId: 1, projectId: null } as any);
+    vi.mocked(updateItem).mockResolvedValue({ id: 1, cartonsPerPallet: 10 } as any);
+    const caller = appRouter.createCaller(createContext());
+    const result = await caller.items.update({ id: 1, cartonsPerPallet: 10 });
+    expect(result).toMatchObject({ id: 1, cartonsPerPallet: 10 });
+    expect(updateItem).toHaveBeenCalledWith(expect.objectContaining({ id: 1, cartonsPerPallet: 10 }));
   });
 
   it("passes a valid disbursement to the stock service", async () => {

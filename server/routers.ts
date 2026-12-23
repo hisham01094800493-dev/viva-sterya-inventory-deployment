@@ -376,7 +376,7 @@ const itemSpecShape = {
   specGroupKey: z.string().trim().max(128).nullable().optional(),
   tilesPerCarton: optionalSpecNumber,
   areaPerCarton: optionalSpecNumber,
-  cartonsPerPallet: optionalSpecNumber,
+  cartonsPerPallet: optionalCartonsPerPallet,
 };
 
 const itemInput = z.object({
