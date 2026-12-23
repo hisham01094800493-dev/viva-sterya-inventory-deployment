@@ -218,7 +218,7 @@ export function itemPackagingLabels(item: Pick<InventoryExportItem, "unit" | "ca
   const isCement = isTonneMeasurementUnit(unit);
   const packageName = item.itemType === "ceramic" || isArea ? "كرتونة" : isCement ? "شكارة" : "عبوة";
   const packageUnit = isCement ? "كجم" : unit || "وحدة";
-  return { itemUnit: unit || "وحدة", packageName, packageUnit, isArea, isTonne: isCement };
+  return { itemUnit: unit || "وحدة", hasItemUnit: Boolean(unit), packageName, packageUnit, isArea, isTonne: isCement };
 }
 
 /** Exact decomposition for the item-card balance; unlike report estimates, never rounds up. */
@@ -265,5 +265,16 @@ export function calculateItemCardPackaging(item: Pick<InventoryExportItem,
     fullPallets,
     loosePackages,
     remainder,
+  };
+}
+
+export function getItemCardPackagingCardVisibility(summary: ReturnType<typeof calculateItemCardPackaging>) {
+  const hasRemainingBalance = summary.stock < 0
+    || (summary.fullPackages ?? 0) > 0
+    || (summary.remainder ?? 0) > 0.000001;
+  return {
+    balance: summary.hasPackageData && hasRemainingBalance,
+    contents: summary.hasPackageData || summary.tilesPerPackage !== null || summary.packagesPerPallet !== null,
+    unit: summary.hasItemUnit,
   };
 }

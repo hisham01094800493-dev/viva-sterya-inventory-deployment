@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, getItemCardPackagingCardVisibility, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -142,5 +142,22 @@ describe("calculateItemCardPackaging", () => {
       fullPallets: 2,
       loosePackages: 0,
     });
+  });
+
+  it("hides empty balance/content cards and keeps only a real registered unit", () => {
+    const summary = calculateItemCardPackaging({ currentStock: 0, unit: "طن" });
+    expect(getItemCardPackagingCardVisibility(summary)).toEqual({ balance: false, contents: false, unit: true });
+    const emptySummary = calculateItemCardPackaging({ currentStock: 0, unit: "" });
+    expect(getItemCardPackagingCardVisibility(emptySummary)).toEqual({ balance: false, contents: false, unit: false });
+  });
+
+  it("shows only the content card when a package entry exists but the balance is zero", () => {
+    const summary = calculateItemCardPackaging({ currentStock: 0, unit: "طن", quantityPerCarton: 0.05 });
+    expect(getItemCardPackagingCardVisibility(summary)).toEqual({ balance: false, contents: true, unit: true });
+  });
+
+  it("shows the remaining-balance card when package data and stock are both present", () => {
+    const summary = calculateItemCardPackaging({ currentStock: 0.15, unit: "طن", quantityPerCarton: 0.05 });
+    expect(getItemCardPackagingCardVisibility(summary)).toEqual({ balance: true, contents: true, unit: true });
   });
 });
