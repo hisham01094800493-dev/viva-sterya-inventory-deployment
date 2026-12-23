@@ -200,6 +200,66 @@ async function getItemByIdForUpdate(tx: any, id: number) {
   return item;
 }
 
+/**
+ * توافق رجعي للأذونات القديمة أثناء التعديل: إذا تغيّر كود الصنف أو
+ * انتقل لمشروع آخر بعد تسجيل الإذن، نسترجع الصنف الصحيح بالاسم الفريد
+ * داخل المشروع (أو على مستوى النظام) بدل رفض التعديل كله. لا يُستخدم
+ * صنف غامض؛ لو الاسم غير فريد يبقى الخطأ الأصلي كما هو.
+ */
+async function getItemForMovementUpdate(
+  tx: any,
+  code: string,
+  projectId?: number | null,
+  itemName?: string | null
+) {
+  try {
+    return await getItemForUpdate(tx, code, projectId);
+  } catch (error) {
+    if (!(error instanceof InventoryError) || error.kind !== "NOT_FOUND") throw error;
+    const name = itemName?.trim();
+    if (name) {
+      const projectNameRows = await tx
+        .select()
+        .from(items)
+        .where(and(eq(items.name, name), projectId != null ? eq(items.projectId, projectId) : undefined))
+        .limit(2)
+        .for("update");
+      if (projectNameRows.length === 1) return projectNameRows[0];
+      const globalNameRows = await tx
+        .select()
+        .from(items)
+        .where(eq(items.name, name))
+        .limit(2)
+        .for("update");
+      if (globalNameRows.length === 1) return globalNameRows[0];
+    }
+    throw error;
+  }
+}
+
+/**
+ * حلّ مخزن حركة قديمة دون رفض التعديل: لو كان المخزن القديم بلا
+ * warehouseId واسمه النصي لم يعد موجودًا في دليل المخازن (اتحذف أو
+ * اتغير اسمه أو اتنقل لمشروع آخر)، نرجع null بدل خطأ «غير موجود»
+ * ونسيب الحفظ يكمل مع الحفاظ على القيمة الأصلية عند عدم تغيير المخزن.
+ * لو المستخدم اختار مخزنًا جديدًا صراحة فالحل الصارم يبقى مطلوبًا.
+ */
+async function resolveWarehouseForUpdate(
+  tx: any,
+  warehouseId?: number | null,
+  warehouseName?: string | null,
+  projectId?: number | null,
+  options: { strict?: boolean } = {}
+) {
+  try {
+    return await resolveWarehouseId(tx, warehouseId, warehouseName, projectId);
+  } catch (error) {
+    if (options.strict) throw error;
+    if (error instanceof InventoryError && error.kind === "NOT_FOUND") return null;
+    throw error;
+  }
+}
+
 async function applyStockDelta(
   tx: any,
   item: any,
@@ -3271,6 +3331,46 @@ export async function updateAddition(input: {
         "كمية الإضافة يجب أن تكون أكبر من صفر"
       );
 
+    // تعديل التاريخ/البيانات فقط على إذن قديم: لا نلمس الرصيد ولا نرفض
+    // بسبب مخزن قديم بلا warehouseId أو صنف اتغير كوده بعد التسجيل.
+    const warehouseUnchanged = (input.warehouseId ?? old.warehouseId) === old.warehouseId;
+    const oldWarehouseSafe = await resolveWarehouseForUpdate(tx, old.warehouseId, old.store, old.projectId);
+    const nextWarehouseSafe = warehouseUnchanged
+      ? oldWarehouseSafe
+      : await resolveWarehouseId(tx, input.warehouseId ?? old.warehouseId, input.store === undefined ? old.store : input.store, old.projectId);
+    const stockAffectingChangeSafe =
+      oldCode !== nextCode ||
+      oldQuantity !== nextQuantity ||
+      (oldWarehouseSafe != null && nextWarehouseSafe != null && oldWarehouseSafe.id !== nextWarehouseSafe.id) ||
+      (oldWarehouseSafe == null && nextWarehouseSafe != null && !warehouseUnchanged);
+    if (!stockAffectingChangeSafe) {
+      const item = await getItemForMovementUpdate(tx, nextCode, old.projectId, old.itemName);
+      const unitPriceSafe = toMoneyScaled(input.unitPrice ?? old.unitPrice);
+      const totalValueSafe = calculateTotalValue(unitPriceSafe, nextQuantity);
+      const updatesSafe: Partial<InsertAddition> = {
+        date: input.date?.trim() ?? old.date,
+        eznNum: input.eznNum?.trim() ?? old.eznNum,
+        itemCode: nextCode,
+        itemName: item.name,
+        store: input.store === undefined ? old.store : input.store?.trim() || null,
+        warehouseId: nextWarehouseSafe?.id ?? old.warehouseId ?? null,
+        quantity: fromScaled(nextQuantity),
+        unitPrice: fromMoneyScaled(unitPriceSafe),
+        totalValue: fromMoneyScaled(totalValueSafe),
+        intakeType: input.intakeType === undefined ? old.intakeType ?? "purchase" : input.intakeType,
+        sourceLocation: input.sourceLocation === undefined ? old.sourceLocation : input.sourceLocation?.trim() || null,
+        itemCondition: input.itemCondition === undefined ? old.itemCondition : input.itemCondition?.trim() || null,
+        purpose: input.purpose === undefined ? old.purpose : input.purpose?.trim() || null,
+        supplier: input.supplier === undefined ? old.supplier : input.supplier?.trim() || null,
+        supplierId: input.supplierId === undefined ? old.supplierId : (input.supplierId ?? null),
+        category: input.category === undefined ? old.category : input.category?.trim() || null,
+        notes: input.notes === undefined ? old.notes : input.notes?.trim() || null,
+      };
+      await tx.update(additions).set(updatesSafe).where(eq(additions.id, input.id));
+      const rowsSafe = await tx.select().from(additions).where(eq(additions.id, input.id)).limit(1);
+      return rowsSafe[0];
+    }
+
     const codes = Array.from(new Set([oldCode, nextCode])).sort();
     const lockedItems = new Map<string, any>();
     for (const code of codes)
@@ -3398,6 +3498,48 @@ export async function updateAdditionPermit(input: {
     const lines = input.lines.map(line => ({ itemCode: normalizeItemCode(line.itemCode), quantity: toScaled(line.quantity), unitPrice: line.unitPrice }));
     if (lines.some(line => line.quantity <= 0)) throw new InventoryError("BAD_REQUEST", "كمية كل بند يجب أن تكون أكبر من صفر");
     if (new Set(lines.map(line => line.itemCode)).size !== lines.length) throw new InventoryError("BAD_REQUEST", "لا يمكن تكرار الصنف داخل الإذن");
+    // تعديل التاريخ أو البيانات الوصفية فقط: إذا بقيت البنود والكميات
+    // والمخزن كما هي، لا نلمس الأرصدة إطلاقًا. المسار القديم كان يسحب
+    // الكمية ثم يعيدها، فكان يُرفض على الأذونات القديمة عندما يكون
+    // الرصيد الحالي أقل من كمية الإذن بسبب صرف لاحق.
+    const warehouseUnchangedEarly = (input.warehouseId ?? primary.warehouseId) === primary.warehouseId;
+    const targetWarehouseEarly = warehouseUnchangedEarly
+      ? await resolveWarehouseForUpdate(tx, primary.warehouseId, input.store === undefined ? primary.store : input.store, input.projectId)
+      : await resolveWarehouseId(tx, input.warehouseId ?? primary.warehouseId, input.store === undefined ? primary.store : input.store, input.projectId);
+    const oldByCode = new Map(oldRows.map((row: any) => [row.itemCode, row]));
+    const oldByCodeTyped = oldByCode as Map<string, any>;
+    const codesEarlyTyped = Array.from(new Set<string>(oldRows.map((row: any) => String(row.itemCode ?? "")))).sort();
+    const stockUnchanged =
+      oldRows.length === lines.length &&
+      lines.every(line => {
+        const oldRow = oldByCodeTyped.get(line.itemCode);
+        if (!oldRow) return false;
+        if (toScaled(oldRow.quantity) !== line.quantity) return false;
+        return true;
+      }) &&
+      oldRows.every((row: any) => {
+        if (targetWarehouseEarly == null) return warehouseUnchangedEarly;
+        if (row.warehouseId != null) return row.warehouseId === targetWarehouseEarly.id;
+        // حركات قديمة بلا warehouseId: المخزن محسوب من الاسم أو الافتراضي،
+        // فالمقارنة الصحيحة تكون عبر الحل نفسه لا عبر اسم النص وحده.
+        return row.store?.trim() === (input.store === undefined ? primary.store?.trim() : input.store?.trim() || null);
+      });
+    if (stockUnchanged) {
+      const codesEarly = codesEarlyTyped;
+      const itemsEarly = new Map<string, any>();
+      for (const code of codesEarly) {
+        const oldRowForCode = oldByCodeTyped.get(code);
+        itemsEarly.set(code, await getItemForMovementUpdate(tx, code, input.projectId, oldRowForCode?.itemName));
+      }
+      const sharedEarly = { date: input.date.trim(), eznNum: input.eznNum.trim(), store: input.store?.trim() || null, warehouseId: targetWarehouseEarly?.id ?? primary.warehouseId ?? null, purpose: input.purpose?.trim() ?? primary.purpose ?? null, supplier: input.supplier?.trim() ?? primary.supplier ?? null, supplierId: input.supplierId ?? primary.supplierId ?? null, category: input.category?.trim() ?? primary.category ?? null, intakeType: input.intakeType ?? primary.intakeType ?? "purchase", sourceLocation: input.sourceLocation?.trim() ?? primary.sourceLocation ?? null, itemCondition: input.itemCondition?.trim() ?? primary.itemCondition ?? null, notes: input.notes?.trim() ?? primary.notes ?? null, projectId: primary.projectId };
+      for (const row of oldRows) {
+        const item = itemsEarly.get(row.itemCode);
+        const line = lines.find(entry => entry.itemCode === row.itemCode)!;
+        const unitPrice = toMoneyScaled(line.unitPrice ?? row.unitPrice);
+        await tx.update(additions).set({ ...sharedEarly, itemCode: item.code, itemName: item.name, quantity: fromScaled(line.quantity), unitPrice: fromMoneyScaled(unitPrice), totalValue: fromMoneyScaled(calculateTotalValue(unitPrice, line.quantity)) }).where(eq(additions.id, row.id));
+      }
+      return tx.select().from(additions).where(and(eq(additions.eznNum, input.eznNum.trim()), projectCondition)).orderBy(asc(additions.id));
+    }
     const codes = Array.from(new Set([...oldRows.map((row: any) => row.itemCode), ...lines.map(line => line.itemCode)])).sort();
     const lockedItems = new Map<string, any>();
     for (const code of codes) lockedItems.set(code, await getItemForUpdate(tx, code, input.projectId));
@@ -3954,6 +4096,56 @@ export async function updateDisbursement(input: {
         "كمية الصرف لا يمكن أن تساوي صفراً"
       );
     const nextQuantity = enteredNextQuantity;
+
+    // تعديل التاريخ/البيانات فقط على إذن صرف قديم: لو الكود والكمية
+    // والمخزن ثابتين لا نلمس الرصيد، ولا نرفض بسبب مبنى قديم اتغير
+    // حالته أو اتنقل مشروع، ولا بسبب مخزن قديم بلا warehouseId.
+    const oldIsAccountOnlySafe = isAccountOnlyDisbursement(old);
+    const nextIsAccountOnlySafe = isAccountOnlyDisbursement({ eznNum: input.eznNum ?? old.eznNum });
+    const warehouseUnchangedSafe = (input.warehouseId ?? old.warehouseId) === old.warehouseId;
+    const oldWarehouseSafe = await resolveWarehouseForUpdate(tx, old.warehouseId, old.store, old.projectId);
+    const nextWarehouseSafe = warehouseUnchangedSafe
+      ? oldWarehouseSafe
+      : await resolveWarehouseId(tx, input.warehouseId ?? old.warehouseId, input.store === undefined ? old.store : input.store, old.projectId);
+    const stockAffectingChangeSafe =
+      oldIsAccountOnlySafe !== nextIsAccountOnlySafe ||
+      (!oldIsAccountOnlySafe && !nextIsAccountOnlySafe && (
+        oldCode !== nextCode ||
+        oldSignedQuantity !== nextQuantity ||
+        (oldWarehouseSafe != null && nextWarehouseSafe != null && oldWarehouseSafe.id !== nextWarehouseSafe.id) ||
+        (oldWarehouseSafe == null && nextWarehouseSafe != null && !warehouseUnchangedSafe)
+      ));
+    if (!stockAffectingChangeSafe) {
+      const itemSafe = await getItemForMovementUpdate(tx, nextCode, old.projectId, old.itemName);
+      const nextBuildingIdSafe = input.buildingId === undefined ? (old.buildingId ?? null) : input.buildingId;
+      // المبنى نفسه لو ثابت من غير تغيير: لا نعيد فحص نشاطه/مشروعه
+      // حتى لا يُرفض تعديل تاريخ إذن قديم بسبب حالة مبنى اتغيرت لاحقًا.
+      if (input.buildingId != null && input.buildingId !== old.buildingId) {
+        const buildingRowsSafe = await tx.select({ id: buildings.id }).from(buildings).where(and(eq(buildings.id, input.buildingId), eq(buildings.status, "active"), old.projectId != null ? eq(buildings.projectId, old.projectId) : undefined)).limit(1);
+        if (!buildingRowsSafe[0]) throw new InventoryError("BAD_REQUEST", "المبنى المختار غير موجود أو غير نشط");
+      }
+      const unitPriceSafe = toMoneyScaled(input.unitPrice ?? old.unitPrice);
+      const totalValueSafe = Math.sign(nextQuantity) * calculateTotalValue(unitPriceSafe, Math.abs(nextQuantity));
+      const updatesSafe: Partial<InsertDisbursement> = {
+        date: input.date?.trim() ?? old.date,
+        eznNum: input.eznNum?.trim() ?? old.eznNum,
+        itemCode: nextCode,
+        itemName: itemSafe.name,
+        destination: input.destination === undefined ? old.destination : input.destination?.trim() || null,
+        customerId: input.customerId === undefined ? old.customerId : (input.customerId ?? null),
+        buildingId: nextBuildingIdSafe,
+        quantity: fromScaled(nextQuantity),
+        unitPrice: fromMoneyScaled(unitPriceSafe),
+        totalValue: fromMoneyScaled(totalValueSafe),
+        notes: input.notes === undefined ? old.notes : input.notes?.trim() || null,
+        store: input.store === undefined ? old.store : input.store?.trim() || null,
+        warehouseId: nextWarehouseSafe?.id ?? old.warehouseId ?? null,
+        disburseType: nextQuantity < 0 ? "صرف تصحيح" : input.disburseType === undefined ? old.disburseType : input.disburseType?.trim() || null,
+      };
+      await tx.update(disbursements).set(updatesSafe).where(eq(disbursements.id, input.id));
+      const rowsSafe = await tx.select().from(disbursements).where(eq(disbursements.id, input.id)).limit(1);
+      return rowsSafe[0];
+    }
 
     const codes = Array.from(new Set([oldCode, nextCode])).sort();
     const lockedItems = new Map<string, any>();
@@ -5088,6 +5280,32 @@ export async function updateTransfer(input: {
       old.transferType !== nextTransferType ||
       old.fromCustomerId !== nextFromCustomerId ||
       old.toCustomerId !== nextToCustomerId;
+    // تعديل التاريخ/البيانات فقط: لو الكود والكمية والمخازن والجهات
+    // ثابتة لا نلمس الرصيد ولا نعيد فحص الصنف بالكود القديم فقط.
+    if (!stockAffectingChange) {
+      const itemSafe = await getItemForMovementUpdate(tx, nextCode, old.projectId, old.itemName);
+      const unitPriceSafe = toMoneyScaled(input.unitPrice ?? old.unitPrice);
+      const totalValueSafe = calculateTotalValue(unitPriceSafe, nextQuantity);
+      await tx.update(transfers).set({
+        date: input.date?.trim() ?? old.date,
+        eznNum: input.eznNum?.trim() ?? old.eznNum,
+        itemCode: nextCode,
+        itemName: itemSafe.name,
+        fromStore: input.fromStore === undefined ? old.fromStore : input.fromStore?.trim() || null,
+        toStore: input.toStore === undefined ? old.toStore : input.toStore?.trim() || null,
+        fromWarehouseId: nextFromWarehouseId ?? null,
+        toWarehouseId: nextToWarehouseId ?? null,
+        fromCustomerId: isCustomerTransfer(nextTransferType) || isReturnTransfer(nextTransferType) ? nextFromCustomerId ?? null : null,
+        toCustomerId: isCustomerTransfer(nextTransferType) ? nextToCustomerId ?? null : null,
+        quantity: fromScaled(nextQuantity),
+        unitPrice: fromMoneyScaled(unitPriceSafe),
+        totalValue: fromMoneyScaled(totalValueSafe),
+        notes: input.notes === undefined ? old.notes : input.notes?.trim() || null,
+        transferType: nextTransferType?.trim() || "transfer",
+      }).where(eq(transfers.id, input.id));
+      const rowsSafe = await tx.select().from(transfers).where(eq(transfers.id, input.id)).limit(1);
+      return rowsSafe[0];
+    }
     const codes = Array.from(new Set([oldCode, nextCode])).sort();
     const lockedItems = new Map<string, any>();
     for (const code of codes)

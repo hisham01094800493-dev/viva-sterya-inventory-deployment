@@ -16,16 +16,19 @@ import {
   getSettingValue,
   listItems,
   updateTransfer,
+  updateDisbursement,
+  getMovementProjectId,
   updateItem,
 } from "./db";
 
 vi.mock("./db", async () => {
-  const actual = await vi.importActual<typeof import("./db")>("./db");
+  const actual = await vi.importActual<typeof import("./db")>().catch(() => ({} as any));
   return {
     ...actual,
     createDisbursement: vi.fn(),
     createTransfer: vi.fn(),
     getItemByCode: vi.fn(),
+    getItemById: vi.fn(),
     getItemCard: vi.fn(),
     suggestNextItemCode: vi.fn(),
     getInventoryRows: vi.fn(),
@@ -34,8 +37,9 @@ vi.mock("./db", async () => {
     getSettingValue: vi.fn(),
     listItems: vi.fn(),
     updateTransfer: vi.fn(),
+    updateDisbursement: vi.fn(),
+    getMovementProjectId: vi.fn(async () => null),
     updateItem: vi.fn(),
-    getItemById: vi.fn(),
     getMovementWarehouseIds: vi.fn(),
     getMovementSnapshot: vi.fn(),
     getMovementAnalytics: vi.fn(),
@@ -245,5 +249,15 @@ describe("inventory tRPC routers", () => {
     const caller = appRouter.createCaller(createContext());
     await expect(caller.items.list({ search: "A-1" })).resolves.toEqual([{ id: 1, code: "A-1" }]);
     expect(listItems).toHaveBeenCalledWith("A-1", undefined, null, []);
+  });
+
+  it("يعدّل تاريخ إذن صرف قديم بلا warehouseId دون رفض الصلاحية", async () => {
+    vi.mocked(getMovementWarehouseIds).mockResolvedValue([null] as any);
+    vi.mocked(getMovementSnapshot).mockResolvedValue({ id: 21 } as any);
+    vi.mocked(updateDisbursement).mockResolvedValue({ id: 21, date: "2024-01-15" } as any);
+    const caller = appRouter.createCaller(createContext());
+    const result = await caller.disbursements.update({ id: 21, date: "2024-01-15" });
+    expect(result).toMatchObject({ id: 21, date: "2024-01-15" });
+    expect(updateDisbursement).toHaveBeenCalledWith(expect.objectContaining({ id: 21, date: "2024-01-15" }));
   });
 });

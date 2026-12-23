@@ -287,7 +287,11 @@ function assertWarehouseAccess(permissions: { allowedWarehouseIds: number[] }, w
 async function assertExistingMovementAccess(type: "addition" | "disbursement" | "transfer", id: number, permissions: { allowedWarehouseIds: number[] }) {
   const warehouseIds = await safe(() => getMovementWarehouseIds(type, id));
   if (!warehouseIds.length) throw new TRPCError({ code: "NOT_FOUND", message: "سجل الحركة غير موجود" });
-  assertWarehouseAccess(permissions, warehouseIds);
+  // حركات قديمة بلا warehouseId (null): فحص الصلاحية على null بيرفض
+  // التعديل حتى لو المستخدم معندوش تقييد مخازن أصلًا. نعدّي الحالة
+  // اللي كل مخازنها null؛ اختيار مخزن جديد صراحة بيمر بفحص منفصل.
+  const knownIds = warehouseIds.filter((id): id is number => typeof id === "number");
+  if (knownIds.length) assertWarehouseAccess(permissions, knownIds);
   return warehouseIds;
 }
 
