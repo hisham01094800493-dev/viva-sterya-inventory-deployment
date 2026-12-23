@@ -359,7 +359,7 @@ export default function Home() {
   const [selectedItemCardId, setSelectedItemCardId] = useState<number>();
   const [itemCardOpen, setItemCardOpen] = useState(false);
   const itemCardResults = trpc.items.list.useQuery(
-    { search: itemCardSearch.trim() || undefined },
+    { search: itemCardSearch.trim() || undefined, warehouseId: timelineWarehouseId === "all" ? undefined : timelineWarehouseId },
     { ...inventoryQueryOptions, enabled: projectDataEnabled && itemCardLookupOpen && Boolean(itemCardSearch.trim()) },
   );
   const analytics = summary.data?.analytics;

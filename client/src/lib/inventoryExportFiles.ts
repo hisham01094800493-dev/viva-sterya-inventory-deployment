@@ -839,7 +839,7 @@ export function buildItemCardMovementRows(card: ItemCardPdfData): ItemCardMoveme
   })];
 }
 
-export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean } = {}) {
+export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean; showBlankWritingRows?: boolean } = {}) {
   const { jsPDF, autoTable } = await loadPdfTools();
   // كارت الصنف مخصص للطباعة بالطول؛ هذا يوفر عرضًا أفضل للبيان واللزوم.
   const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
@@ -971,6 +971,23 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
     didParseCell: data => { if (data.section === "body") { data.cell.styles.fillColor = data.row.index === tableRows.length - 1 ? [240, 240, 240] : movementColors[tableRows[data.row.index]?.movement] ?? [255, 255, 255]; if (data.row.index === tableRows.length - 1) data.cell.styles.fontStyle = "bold"; if (quantityColumnIndices.includes(data.column.index)) { data.cell.styles.fontStyle = "bold"; data.cell.styles.fontSize = 7.2; data.cell.styles.textColor = [0, 0, 0]; } if (data.column.index === dateColumnIndex && data.row.index < rows.length) data.cell.text = []; } },
     willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
   });
+  if (options.showBlankWritingRows) {
+    const blankRowHeight = 17;
+    const bottomBeforeFooter = 38;
+    const blankRowCount = Math.max(0, Math.min(40, Math.floor((pageHeight - bottomBeforeFooter - ((doc as any).lastAutoTable?.finalY ?? startY)) / blankRowHeight)));
+    if (blankRowCount > 0) {
+      autoTable(doc, {
+        startY: ((doc as any).lastAutoTable?.finalY ?? startY) + 0.5,
+        margin: { left: sideMargin, right: sideMargin, bottom: bottomBeforeFooter },
+        tableWidth: pageWidth - sideMargin * 2,
+        body: Array.from({ length: blankRowCount }, () => visualColumns.map(() => "")),
+        styles: { font: getArabicPdfFont(doc), fontSize: 6.7, cellPadding: 2.2, halign: "right", minCellHeight: blankRowHeight, textColor: [16, 42, 67], lineColor: [137, 162, 172], lineWidth: 0.45 },
+        columnStyles: Object.fromEntries(visualColumns.map((key, index) => [index, { cellWidth: columnWidths[key], minCellWidth: columnWidths[key], halign: key === "detail" || key === "purpose" ? "right" : "center" }])),
+        didParseCell: data => { if (data.section === "body") data.cell.styles.fillColor = [255, 255, 255]; },
+        willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
+      });
+    }
+  }
   return finalizeReportPdf(doc, `كارت صنف تفصيلي - ${card.item.name}`, options.date);
 }
 

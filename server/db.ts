@@ -1312,8 +1312,7 @@ export async function listItems(
     );
   }
   if (warehouseId) conditions.push(eq(items.warehouseId, warehouseId));
-  if (allowedWarehouseIds.length)
-    conditions.push(inArray(items.warehouseId, allowedWarehouseIds));
+  if (allowedWarehouseIds.length) conditions.push(inArray(items.warehouseId, allowedWarehouseIds));
   if (projectId != null) conditions.push(eq(items.projectId, projectId));
 
   const itemRows = await db
@@ -1323,11 +1322,10 @@ export async function listItems(
     .orderBy(desc(items.updatedAt));
   if (!itemRows.length) return itemRows;
 
+  const balanceWarehouseIds = warehouseId ? [warehouseId] : allowedWarehouseIds;
   const balanceConditions = [
     inArray(itemWarehouseBalances.itemId, itemRows.map(item => item.id)),
-    allowedWarehouseIds.length
-      ? inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds)
-      : undefined,
+    balanceWarehouseIds.length ? inArray(itemWarehouseBalances.warehouseId, balanceWarehouseIds) : undefined,
   ].filter(Boolean);
   const warehouseBalanceRows = await db
     .select({
@@ -1338,11 +1336,14 @@ export async function listItems(
     .from(itemWarehouseBalances)
     .where(and(...balanceConditions));
 
-  return resolveItemListCurrentStocks(
-    itemRows,
-    warehouseBalanceRows,
-    allowedWarehouseIds
-  );
+  const itemWarehouseById = new Map(itemRows.map(item => [item.id, item.warehouseId]));
+  const activeWarehouseBalanceRows = warehouseBalanceRows.filter(row => {
+    const itemWarehouseId = itemWarehouseById.get(row.itemId);
+    return warehouseId != null || allowedWarehouseIds.length > 0
+      ? row.warehouseId === (warehouseId ?? row.warehouseId)
+      : itemWarehouseId != null && row.warehouseId === itemWarehouseId;
+  });
+  return resolveItemListCurrentStocks(itemRows, activeWarehouseBalanceRows, balanceWarehouseIds);
 }
 
 export async function getInventoryReportStockRows(

@@ -45,6 +45,20 @@ describe("رصيد كارت الصنف", () => {
     expect(item?.currentStock).toBe("1.000");
   });
 
+  it("يعرض في بحث كارت الصنف رصيد المخزن النشط بدل items.current_stock القديم", () => {
+    const [item] = resolveItemListCurrentStocks(
+      [{ id: 180760, code: "20021", name: "ابلايت قراية جنب السرير", currentStock: "6.000" }],
+      [
+        { itemId: 180760, warehouseId: 240011, currentStock: "0.000" },
+        { itemId: 180760, warehouseId: 240071, currentStock: "0.000" },
+        { itemId: 180760, warehouseId: 240073, currentStock: "2.000" },
+      ],
+      [240073]
+    );
+
+    expect(item?.currentStock).toBe("2.000");
+  });
+
   it("يعرض تقرير القائمة أرصدة المخازن المصرح بها بدل الرصيد التجميعي القديم", () => {
     const items = [{ id: 180002, name: "فانة تكييف", currentStock: "420.000" }];
     const balances = [

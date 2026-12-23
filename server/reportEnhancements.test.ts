@@ -311,6 +311,11 @@ describe("تحسينات تقارير المخزون", () => {
     expect(filteredOptions.head?.flat()).toContain(shapeArabic(filteredPdf, "رقم الإذن"));
     expect(filteredOptions.body?.flat()).toContain("D-4");
     expect(filteredOptions.body?.flat()).not.toContain("A-4");
+    vi.mocked(autoTable).mockClear();
+    await buildItemCardPdf({ item: { id: 8, name: "صنف بخانات يدوية", initialStock: 0, currentStock: 0 } as any, additions: [], disbursements: [], returns: [] }, { showBlankWritingRows: true });
+    const writingRowsOptions = vi.mocked(autoTable).mock.calls.at(-1)?.[1] as { body?: unknown[][] };
+    expect(writingRowsOptions.body?.length).toBeGreaterThan(0);
+    expect(writingRowsOptions.body?.every(row => row.every(cell => cell === ""))).toBe(true);
     const itemWorkbook = await buildItemCardExcel({ item: { id: 5, code: "X-5", name: "صنف Excel", initialStock: 3, currentStock: 4, unit: "طن", unitPrice: 20 } as any, additions: [{ date: "2026-08-01", eznNum: "A-5", quantity: 2, supplier: "مورد" }], disbursements: [{ date: "2026-08-02", eznNum: "D-5", quantity: 1, destination: "عميل" }], returns: [] }, { includePermitColumn: true, movementFilter: "صرف" });
     const itemOutput = await itemWorkbook.xlsx.writeBuffer();
     const reopenedItemWorkbook = new ExcelJS.Workbook();
