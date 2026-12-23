@@ -90,6 +90,7 @@ export {
   fromScaled,
   toMoneyScaled,
   fromMoneyScaled,
+  toPositiveInteger,
   calculateTotalValue,
   calculateStockDelta,
 } from "./db/scale";
@@ -104,6 +105,7 @@ import {
   fromScaled,
   toMoneyScaled,
   fromMoneyScaled,
+  toPositiveInteger,
   calculateTotalValue,
   calculateStockDelta,
 } from "./db/scale";
@@ -2193,7 +2195,7 @@ export async function createItem(input: {
         specGroupKey: spec.specGroupKey,
         tilesPerCarton: input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton)),
         areaPerCarton: input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton)),
-        cartonsPerPallet: input.cartonsPerPallet == null ? null : fromScaled(toScaled(input.cartonsPerPallet)),
+        cartonsPerPallet: input.cartonsPerPallet == null ? null : toPositiveInteger(input.cartonsPerPallet),
       });
       const itemId = resultInsertId(result);
       if (initial)
@@ -2289,7 +2291,7 @@ export async function importItems(
       spec,
       tilesPerCarton: row.tilesPerCarton == null ? null : fromScaled(toScaled(row.tilesPerCarton)),
       areaPerCarton: row.areaPerCarton == null ? null : fromScaled(toScaled(row.areaPerCarton)),
-      cartonsPerPallet: row.cartonsPerPallet == null ? null : fromScaled(toScaled(row.cartonsPerPallet)),
+      cartonsPerPallet: row.cartonsPerPallet == null ? null : toPositiveInteger(row.cartonsPerPallet),
       hasSpecInput,
     };
   });
@@ -2442,7 +2444,7 @@ export async function updateItem(input: {
     updates.specGroupKey = spec.specGroupKey;
     if (input.tilesPerCarton !== undefined) updates.tilesPerCarton = input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton));
     if (input.areaPerCarton !== undefined) updates.areaPerCarton = input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton));
-    if (input.cartonsPerPallet !== undefined) updates.cartonsPerPallet = input.cartonsPerPallet == null ? null : fromScaled(toScaled(input.cartonsPerPallet));
+    if (input.cartonsPerPallet !== undefined) updates.cartonsPerPallet = input.cartonsPerPallet == null ? null : toPositiveInteger(input.cartonsPerPallet);
     if (input.quantityPerCarton !== undefined) updates.quantityPerCarton = input.quantityPerCarton == null ? null : fromScaled(toScaled(input.quantityPerCarton));
     if (input.palletAreaM2 !== undefined) updates.palletAreaM2 = input.palletAreaM2 == null ? null : fromScaled(toScaled(input.palletAreaM2));
 

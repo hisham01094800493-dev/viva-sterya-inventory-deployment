@@ -26,6 +26,19 @@ export function fromMoneyScaled(value: number): string {
   return (value / 100).toFixed(2);
 }
 
+/**
+ * عدد صحيح موجب لعمود من نوع int (مثل عدد الكراتين في البالتة).
+ * لا تمرّر هذه القيم عبر fromScaled/toScaled لأنها تنتج نصًا عشريًا
+ * مثل "48.000" ترفضه قاعدة البيانات للعمود الصحيح فيفشل الحفظ.
+ */
+export function toPositiveInteger(value: string | number | null | undefined): number {
+  const numeric = Number(value ?? 0);
+  if (!Number.isFinite(numeric) || !Number.isInteger(numeric) || numeric <= 0) {
+    throw new InventoryError("BAD_REQUEST", "عدد الكراتين في البالتة يجب أن يكون عددًا صحيحًا أكبر من صفر");
+  }
+  return numeric;
+}
+
 export function calculateTotalValue(
   unitPriceScaled: number,
   quantityScaled: number
