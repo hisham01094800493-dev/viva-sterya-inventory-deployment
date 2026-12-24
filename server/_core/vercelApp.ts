@@ -6,7 +6,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { checkDatabaseReadiness } from "../db";
 import { registerMigrationImportRoutes } from "../migrationImport";
-import { createBackupRestoreVerificationHandler, createCronJobDailyReportHandler, createDailyReportHeartbeatHandler, createDailyReportStatusHandler, createInventoryReportHandler } from "../scheduled";
+import { createBackupRestoreVerificationHandler, createCronJobDailyReportHandler, createDailyReportHeartbeatHandler, createDailyReportStatusHandler, createInventoryReportHandler, createMonthlyBackupHandler } from "../scheduled";
 
 export async function createVercelApp() {
   const app = express();
@@ -62,6 +62,7 @@ export async function createVercelApp() {
   app.all("/api/scheduled/daily-report-heartbeat", createDailyReportHeartbeatHandler());
   app.all("/api/scheduled/daily-report-status", createDailyReportStatusHandler());
   app.all("/api/scheduled/backup-restore-verification", createBackupRestoreVerificationHandler());
+  app.all("/api/scheduled/monthly-backup", createMonthlyBackupHandler());
   app.all("/api/cron/daily-inventory-report", createCronJobDailyReportHandler());
   const trpcMiddleware = createExpressMiddleware({ router: appRouter, createContext });
   app.use("/api/trpc", trpcMiddleware);

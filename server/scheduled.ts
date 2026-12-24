@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import { sdk } from "./_core/sdk";
 import { runInventoryReport } from "./inventoryReports";
-import { getSettingValue, isBackupVerificationScheduleTask, runScheduledBackupVerification } from "./db";
+import { getSettingValue, isBackupVerificationScheduleTask, runScheduledBackupVerification, isMonthlyBackupScheduleTask, runScheduledMonthlyBackup } from "./db";
 import { getReportSchedulerConfig, isReportHeartbeatTask, runDailyExecutiveReportIfDue } from "./reportScheduler";
 
 function hasValidCronSecret(req: Request) {
@@ -174,6 +174,22 @@ export function createBackupRestoreVerificationHandler() {
         context,
         timestamp: new Date().toISOString(),
       });
+    }
+  };
+}
+
+export function createMonthlyBackupHandler() {
+  return async (req: Request, res: Response) => {
+    if (!isScheduledMethodAllowed(req)) return res.status(405).json({ error: "method-not-allowed" });
+    try {
+      const user = await authenticateScheduledRequest(req);
+      if (!user.isCron || !user.taskUid) return res.status(403).json({ error: "cron-only" });
+      if (!(await isMonthlyBackupScheduleTask(user.taskUid))) return res.json({ ok: true, skipped: "orphan_or_disabled" });
+      const result = await runScheduledMonthlyBackup();
+      return res.json({ ok: result.status === "created" || result.status === "skipped", taskUid: user.taskUid, ...result });
+    } catch (error: any) {
+      console.error("[Scheduled:monthly_backup] failed", error);
+      return res.status(500).json({ error: process.env.NODE_ENV === "development" ? (error?.message || "monthly backup failed") : "تعذر إنشاء النسخة الشهرية", timestamp: new Date().toISOString() });
     }
   };
 }

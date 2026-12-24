@@ -22,6 +22,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import dns from "node:dns/promises";
+import AdmZip from "adm-zip";
 import {
   additions,
   disbursements,
@@ -6309,6 +6310,39 @@ export async function createBackupRecord(input: {
   };
 }
 
+type CompressedBackupManifestFile = { key: string; localPath: string; bytes: number; sha256: string };
+
+/** Creates a portable ZIP backup for scheduled/off-site retention. */
+export async function createCompressedBackupRecord(input: { userId?: number; userName?: string | null; backupType?: string }) {
+  const snapshot = await exportBackupSnapshot();
+  const zip = new AdmZip();
+  const manifestFiles: CompressedBackupManifestFile[] = [];
+  const failures: Array<{ key: string | null; error: string }> = [];
+  zip.addFile("snapshot.json", Buffer.from(JSON.stringify(snapshot), "utf8"));
+  for (const asset of snapshot.assets) {
+    if (!asset.key) { failures.push({ key: null, error: "asset has no storage key" }); continue; }
+    const localPath = asset.key.replace(/^\/+/, "").replace(/\\/g, "/");
+    if (!localPath || localPath.split("/").some(part => part === "." || part === "..")) { failures.push({ key: asset.key, error: "invalid asset path" }); continue; }
+    try {
+      const response = await fetch(await storageGetSignedUrl(asset.key));
+      if (!response.ok) throw new Error(`storage returned ${response.status}`);
+      const data = Buffer.from(await response.arrayBuffer());
+      zip.addFile(`assets/files/${localPath}`, data);
+      manifestFiles.push({ key: asset.key, localPath, bytes: data.length, sha256: createHash("sha256").update(data).digest("hex") });
+    } catch (error: any) { failures.push({ key: asset.key, error: error?.message || "download failed" }); }
+  }
+  const manifest = { expectedAssets: snapshot.assets.filter(asset => Boolean(asset.key)).length, downloadedAssets: manifestFiles.length, failures, files: manifestFiles };
+  zip.addFile("assets/manifest.json", Buffer.from(JSON.stringify(manifest), "utf8"));
+  if (failures.length > 0) throw new InventoryError("UNAVAILABLE", "تعذر تضمين كل ملفات النسخة الاحتياطية");
+  const payload = zip.toBuffer();
+  const payloadSha256 = createHash("sha256").update(payload).digest("hex");
+  const fileName = `smart-inventory-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`;
+  const uploaded = await storagePut(`smart-inventory/backups/${fileName}`, payload, "application/zip");
+  const summary = { items: snapshot.tables.items.length, additions: snapshot.tables.additions.length, disbursements: snapshot.tables.disbursements.length, transfers: snapshot.tables.transfers.length, suppliers: snapshot.tables.suppliers.length, customers: snapshot.tables.customers.length, assets: snapshot.assets.length, downloadedAssets: manifestFiles.length, payloadSha256, archive: "zip" };
+  const id = resultInsertId(await (await requireDb()).insert(backupRecords).values({ fileKey: uploaded.key, fileUrl: uploaded.url, fileName, fileSize: payload.length, backupType: input.backupType ?? "scheduled_monthly", summary: JSON.stringify(summary), createdBy: input.userId ?? null, createdByName: input.userName ?? null }));
+  return { record: { id, fileKey: uploaded.key, fileUrl: uploaded.url, fileName, fileSize: payload.length, backupType: input.backupType ?? "scheduled_monthly", summary: JSON.stringify(summary), createdBy: input.userId ?? null, createdByName: input.userName ?? null }, snapshot };
+}
+
 export async function listBackupRecords(limit = 100) {
   const db = await requireDb();
   return db
@@ -6763,6 +6797,68 @@ export function getNextWeeklyBackupExecution(from = new Date()) {
   return next;
 }
 
+const MONTHLY_BACKUP_TASK_KEY = "monthly_backup_schedule_task_uid";
+const MONTHLY_BACKUP_ENABLED_KEY = "monthly_backup_schedule_enabled";
+const MONTHLY_BACKUP_NEXT_KEY = "monthly_backup_schedule_next_execution";
+const MONTHLY_BACKUP_RETENTION_KEY = "monthly_backup_retention_count";
+
+export async function getMonthlyBackupScheduleConfig() {
+  const [taskUid, enabled, nextExecutionAt, retention] = await Promise.all([
+    getSettingValue(MONTHLY_BACKUP_TASK_KEY, ""),
+    getSettingValue(MONTHLY_BACKUP_ENABLED_KEY, "false"),
+    getSettingValue(MONTHLY_BACKUP_NEXT_KEY, ""),
+    getSettingValue(MONTHLY_BACKUP_RETENTION_KEY, "12"),
+  ]);
+  const retentionCount = Math.min(120, Math.max(1, Number.parseInt(retention, 10) || 12));
+  return { taskUid: taskUid || null, enabled: enabled === "true", nextExecutionAt: nextExecutionAt ? new Date(nextExecutionAt) : null, retentionCount, cronExpression: "0 0 2 1 *" };
+}
+
+export async function isMonthlyBackupScheduleTask(taskUid: string) {
+  const config = await getMonthlyBackupScheduleConfig();
+  return config.enabled && config.taskUid === taskUid;
+}
+
+export function getNextMonthlyBackupExecution(from = new Date()) {
+  const next = new Date(from);
+  next.setUTCHours(2, 0, 0, 0);
+  next.setUTCDate(1);
+  if (next.getTime() <= from.getTime()) next.setUTCMonth(next.getUTCMonth() + 1);
+  return next;
+}
+
+export async function saveMonthlyBackupSchedule(input: { taskUid: string | null; enabled: boolean; nextExecutionAt?: Date | null; retentionCount?: number }) {
+  const retentionCount = Math.min(120, Math.max(1, Math.floor(input.retentionCount ?? 12)));
+  await Promise.all([
+    upsertSetting({ key: MONTHLY_BACKUP_TASK_KEY, value: input.taskUid ?? "", allowEmpty: true }),
+    upsertSetting({ key: MONTHLY_BACKUP_ENABLED_KEY, value: String(input.enabled) }),
+    upsertSetting({ key: MONTHLY_BACKUP_NEXT_KEY, value: input.nextExecutionAt?.toISOString() ?? "", allowEmpty: true }),
+    upsertSetting({ key: MONTHLY_BACKUP_RETENTION_KEY, value: String(retentionCount) }),
+  ]);
+  return getMonthlyBackupScheduleConfig();
+}
+
+export async function runScheduledMonthlyBackup() {
+  const pool = await getPool();
+  const [rows] = (await pool.query("SELECT GET_LOCK('smart_inventory_monthly_backup', 0) AS acquired")) as any;
+  if (Number(rows?.[0]?.acquired ?? 0) !== 1) return { status: "skipped" as const, reason: "another-run-in-progress" };
+  try {
+    const backup = await createCompressedBackupRecord({ backupType: "scheduled_monthly", userName: "monthly-backup-scheduler" });
+    const config = await getMonthlyBackupScheduleConfig();
+    const db = await requireDb();
+    await db.update(settings).set({ value: getNextMonthlyBackupExecution().toISOString() }).where(eq(settings.key, MONTHLY_BACKUP_NEXT_KEY));
+    return { status: "created" as const, backupRecordId: backup.record.id, fileName: backup.record.fileName, nextExecutionAt: getNextMonthlyBackupExecution(), retentionCount: config.retentionCount };
+  } finally {
+    await pool.query("SELECT RELEASE_LOCK('smart_inventory_monthly_backup')");
+  }
+}
+
+export async function runDueLocalMonthlyBackup() {
+  const config = await getMonthlyBackupScheduleConfig();
+  if (!config.enabled || !config.nextExecutionAt || config.nextExecutionAt.getTime() > Date.now()) return { ran: false as const };
+  const result = await runScheduledMonthlyBackup();
+  return { ran: true as const, result };
+}
+
 export async function runScheduledBackupVerification() {
   const pool = await getPool();
   const [rows] = (await pool.query(
@@ -6818,7 +6914,15 @@ export async function getBackupSnapshotFromRecord(id: number) {
   const response = await fetch(signedUrl);
   if (!response.ok)
     throw new InventoryError("UNAVAILABLE", "تعذر قراءة ملف النسخة الاحتياطية");
-  const snapshot = await response.json();
+  let snapshot: any;
+  if (record.fileName.toLowerCase().endsWith(".zip")) {
+    const zip = new AdmZip(Buffer.from(await response.arrayBuffer()));
+    const entry = zip.getEntry("snapshot.json");
+    if (!entry) throw new InventoryError("CONFLICT", "ملف ZIP لا يحتوي على snapshot.json");
+    snapshot = JSON.parse(entry.getData().toString("utf8"));
+  } else {
+    snapshot = await response.json();
+  }
   let expectedSha256: unknown = null;
   try {
     expectedSha256 = record.summary
@@ -6838,6 +6942,13 @@ export async function getBackupSnapshotFromRecord(id: number) {
       );
   }
   return { record, snapshot };
+}
+
+export async function getBackupDownloadUrl(id: number) {
+  const db = await requireDb();
+  const record = (await db.select().from(backupRecords).where(eq(backupRecords.id, id)).limit(1))[0];
+  if (!record) throw new InventoryError("NOT_FOUND", "النسخة الاحتياطية غير موجودة");
+  return { fileName: record.fileName, url: await storageGetSignedUrl(record.fileKey, 600) };
 }
 
 export async function resetOperationalData(

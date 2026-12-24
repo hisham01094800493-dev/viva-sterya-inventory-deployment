@@ -6,8 +6,8 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { createBackupRestoreVerificationHandler, createDailyReportHeartbeatHandler, createDailyReportStatusHandler, createInventoryReportHandler } from "../scheduled";
-import { checkDatabaseReadiness, closeDatabasePool, runDueLocalBackupVerification } from "../db";
+import { createBackupRestoreVerificationHandler, createDailyReportHeartbeatHandler, createDailyReportStatusHandler, createInventoryReportHandler, createMonthlyBackupHandler } from "../scheduled";
+import { checkDatabaseReadiness, closeDatabasePool, runDueLocalBackupVerification, runDueLocalMonthlyBackup } from "../db";
 import { registerMigrationImportRoutes } from "../migrationImport";
 
 export async function createApp(options: { withStaticFiles?: boolean } = {}) {
@@ -78,6 +78,7 @@ export async function createApp(options: { withStaticFiles?: boolean } = {}) {
   app.all("/api/scheduled/daily-report-status", createDailyReportStatusHandler());
   app.all("/api/scheduled/weekly-report", createInventoryReportHandler("weekly"));
   app.all("/api/scheduled/backup-restore-verification", createBackupRestoreVerificationHandler());
+  app.all("/api/scheduled/monthly-backup", createMonthlyBackupHandler());
   const trpcMiddleware = createExpressMiddleware({ router: appRouter, createContext });
   app.use("/api/trpc", trpcMiddleware);
   app.use("/trpc", trpcMiddleware);
@@ -117,7 +118,7 @@ async function startServer() {
     const checkLocalBackupSchedule = async () => {
       if (checkingLocalBackupSchedule) return;
       checkingLocalBackupSchedule = true;
-      try { await runDueLocalBackupVerification(); } catch (error) { console.error("[LocalBackupSchedule] failed", error); } finally { checkingLocalBackupSchedule = false; }
+      try { await runDueLocalBackupVerification(); await runDueLocalMonthlyBackup(); } catch (error) { console.error("[LocalBackupSchedule] failed", error); } finally { checkingLocalBackupSchedule = false; }
     };
     void checkLocalBackupSchedule();
     scheduleTimer = setInterval(() => { void checkLocalBackupSchedule(); }, 60_000);

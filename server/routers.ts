@@ -147,6 +147,10 @@ import {
   cleanupOldChatMessages,
   deleteAllChatMessages,
   getBackupSnapshotFromRecord,
+  getBackupDownloadUrl,
+  getMonthlyBackupScheduleConfig,
+  getNextMonthlyBackupExecution,
+  saveMonthlyBackupSchedule,
   getBackupVerificationConfig,
   listBackupVerificationRuns,
   runLatestBackupVerification,
@@ -984,6 +988,25 @@ export const appRouter = router({
     backupCreate: adminProcedure.mutation(async ({ ctx }) => { const result = await safe(() => createBackupRecord({ userId: ctx.user.id, userName: ctx.user.name, backupType: "manual" })); await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "create", entity: "backup", entityId: result.record.id, details: { fileName: result.record.fileName } }); return result; }),
     backupList: adminProcedure.query(() => safe(() => listBackupRecords(100))),
     backupDownload: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => safe(() => getBackupSnapshotFromRecord(input.id))),
+    backupDownloadUrl: adminProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => safe(() => getBackupDownloadUrl(input.id))),
+    backupMonthlySchedule: adminProcedure.query(() => safe(() => getMonthlyBackupScheduleConfig())),
+    backupMonthlySetSchedule: adminProcedure.input(z.object({ enabled: z.boolean(), retentionCount: z.number().int().min(1).max(120).default(12) })).mutation(async ({ input, ctx }) => {
+      const current = await safe(() => getMonthlyBackupScheduleConfig());
+      const sessionToken = parseCookie(ctx.req.headers.cookie ?? "")[COOKIE_NAME] ?? "";
+      const isExternal = Boolean(process.env.BUILT_IN_FORGE_API_URL && process.env.BUILT_IN_FORGE_API_KEY);
+      let taskUid = current.taskUid ?? `local:monthly-backup:${ctx.user.id}`;
+      let nextExecutionAt = input.enabled ? getNextMonthlyBackupExecution() : null;
+      if (input.enabled && isExternal) {
+        const job = current.taskUid && !current.taskUid.startsWith("local:")
+          ? await updateHeartbeatJob(current.taskUid, { cron: "0 0 2 1 *", path: "/api/scheduled/monthly-backup", method: "POST", description: "نسخة احتياطية شهرية مضغوطة من Smart Inventory", enable: true }, sessionToken)
+          : await createHeartbeatJob({ name: "smart-inventory-monthly-backup", cron: "0 0 2 1 *", path: "/api/scheduled/monthly-backup", method: "POST", description: "نسخة احتياطية شهرية مضغوطة من Smart Inventory" }, sessionToken);
+        taskUid = current.taskUid && !current.taskUid.startsWith("local:") ? current.taskUid : (job as { taskUid: string }).taskUid;
+        nextExecutionAt = job.nextExecutionAt ? new Date(job.nextExecutionAt) : nextExecutionAt;
+      }
+      const saved = await safe(() => saveMonthlyBackupSchedule({ taskUid, enabled: input.enabled, nextExecutionAt, retentionCount: input.retentionCount }));
+      await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: input.enabled ? "enable_monthly_backup" : "disable_monthly_backup", entity: "backup", details: { taskUid, nextExecutionAt, retentionCount: input.retentionCount } });
+      return saved;
+    }),
     backupVerificationConfig: adminProcedure.query(() => safe(() => getBackupVerificationConfig())),
     backupVerificationRuns: adminProcedure.query(() => safe(() => listBackupVerificationRuns(30))),
     backupVerificationRunNow: adminProcedure.mutation(async ({ ctx }) => {
