@@ -504,6 +504,16 @@ export async function updateBuilding(input: { id: number; name?: string; code?: 
   if (!row) throw new InventoryError("NOT_FOUND", "المبنى غير موجود");
   return row;
 }
+export async function deleteBuilding(input: { id: number; projectId?: number | null }) {
+  const db = await requireDb();
+  const row = (await db.select().from(buildings).where(and(eq(buildings.id, input.id), input.projectId != null ? eq(buildings.projectId, input.projectId) : undefined)).limit(1))[0];
+  if (!row) throw new InventoryError("NOT_FOUND", "المبنى غير موجود");
+  const refs = await db.select({ id: disbursements.id }).from(disbursements).where(eq(disbursements.buildingId, input.id)).limit(1);
+  if (refs[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف المبنى لأنه مرتبط بأذونات صرف أو معاملات سابقة");
+  await db.update(buildings).set({ status: "archived" }).where(eq(buildings.id, input.id));
+  return row;
+}
+
 export async function getBuildingCostComparison(input: { fromDate?: string; toDate?: string }, allowedWarehouseIds: number[] = [], projectId?: number | null) {
   const db = await requireDb();
   const [buildingRows, movementRows] = await Promise.all([
@@ -1038,6 +1048,19 @@ export async function listCustomersWithProjectActivity(
   return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
+export async function deleteCustomer(id: number) {
+  const db = await requireDb();
+  const row = (await db.select().from(customers).where(eq(customers.id, id)).limit(1))[0];
+  if (!row) throw new InventoryError("NOT_FOUND", "العميل أو الجهة غير موجود");
+  const [disb, transfer] = await Promise.all([
+    db.select({ id: disbursements.id }).from(disbursements).where(eq(disbursements.customerId, id)).limit(1),
+    db.select({ id: transfers.id }).from(transfers).where(or(eq(transfers.fromCustomerId, id), eq(transfers.toCustomerId, id))).limit(1),
+  ]);
+  if (disb[0] || transfer[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف العميل لأنه مرتبط بأذونات أو تحويلات سابقة");
+  await db.delete(customers).where(eq(customers.id, id));
+  return row;
+}
+
 export async function createCustomer(input: {
   name: string;
   phone?: string | null;
@@ -1135,6 +1158,16 @@ export async function listSuppliersWithProjectActivity(
   const activity = new Map<number, number>();
   for (const row of activityRows) if (row.supplierId != null) activity.set(row.supplierId, Number(row.count));
   return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+}
+
+export async function deleteSupplier(id: number) {
+  const db = await requireDb();
+  const row = (await db.select().from(suppliers).where(eq(suppliers.id, id)).limit(1))[0];
+  if (!row) throw new InventoryError("NOT_FOUND", "المورد غير موجود");
+  const refs = await db.select({ id: additions.id }).from(additions).where(eq(additions.supplierId, id)).limit(1);
+  if (refs[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف المورد لأنه مرتبط بأذونات إضافة سابقة");
+  await db.delete(suppliers).where(eq(suppliers.id, id));
+  return row;
 }
 
 export async function createSupplier(input: {

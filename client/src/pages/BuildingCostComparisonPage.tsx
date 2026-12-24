@@ -9,7 +9,7 @@ import {
   Download,
   Loader2,
   Package,
-  Pencil,
+  Pencil, Trash2,
   Plus,
   RefreshCcw,
   Save,
@@ -92,6 +92,7 @@ export default function BuildingCostComparisonPage() {
   const buildingsQuery = trpc.buildings.list.useQuery(undefined, { ...inventoryQueryOptions, enabled: projectDataEnabled });
   const createBuilding = trpc.buildings.create.useMutation({ onSuccess: () => { toast.success("تمت إضافة المبنى"); void buildingsQuery.refetch(); void report.refetch(); resetBuildingForm(); }, onError: error => toast.error(error.message || "تعذر إضافة المبنى") });
   const updateBuilding = trpc.buildings.update.useMutation({ onSuccess: () => { toast.success("تم تعديل بيانات المبنى"); void buildingsQuery.refetch(); void report.refetch(); resetBuildingForm(); }, onError: error => toast.error(error.message || "تعذر تعديل المبنى") });
+  const deleteBuilding = trpc.buildings.delete.useMutation({ onSuccess: () => { toast.success("تم حذف المبنى"); void buildingsQuery.refetch(); void report.refetch(); }, onError: error => toast.error(error.message || "لا يمكن حذف المبنى المرتبط بمعاملات") });
   const report = trpc.reports.buildingCostComparison.useQuery({ fromDate: fromDate || undefined, toDate: toDate || undefined }, { ...inventoryQueryOptions, enabled: projectDataEnabled });
   const rows = report.data?.rows ?? [];
   const itemRows = report.data?.itemRows ?? [];
@@ -277,6 +278,9 @@ export default function BuildingCostComparisonPage() {
         setForm={setBuildingForm}
         editingBuildingId={editingBuildingId}
         isSaving={createBuilding.isPending || updateBuilding.isPending}
+        isDeleting={deleteBuilding.isPending}
+        movementCountByBuilding={Object.fromEntries(rows.filter(row => !row.isUnassigned).map(row => [row.buildingId, row.movements]))}
+        onDelete={id => { if (window.confirm("حذف المبنى؟ لا يمكن التراجع عن هذا الإجراء.")) void deleteBuilding.mutateAsync({ id }); }}
         onSubmit={submitBuildingForm}
         onEdit={editBuilding}
         onCancel={resetBuildingForm}
@@ -521,6 +525,9 @@ function BuildingManagementSection({
   setForm,
   editingBuildingId,
   isSaving,
+  isDeleting,
+  movementCountByBuilding,
+  onDelete,
   onSubmit,
   onEdit,
   onCancel,
@@ -531,6 +538,9 @@ function BuildingManagementSection({
   setForm: (update: (current: { name: string; code: string; type: "owned_building" | "subcontractor"; budget: string }) => { name: string; code: string; type: "owned_building" | "subcontractor"; budget: string }) => void;
   editingBuildingId: number | null;
   isSaving: boolean;
+  isDeleting: boolean;
+  movementCountByBuilding: Record<string, number>;
+  onDelete: (id: number) => void;
   onSubmit: () => void;
   onEdit: (building: { id: number; name: string; code: string; type: "owned_building" | "subcontractor"; budget: unknown }) => void;
   onCancel: () => void;
@@ -558,7 +568,7 @@ function BuildingManagementSection({
         {isLoading ? <ChartLoading height={160} /> : buildings.length ? <div className="grid gap-2.5 sm:grid-cols-2">
           {buildings.map(building => <article key={building.id} className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[#e5eef1] bg-[#fbfdfe] p-3 transition hover:border-[#b9d4d9] hover:bg-[#f5fafb]">
             <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0d7180] shadow-sm"><Building2 className="h-4 w-4" /></span><div className="min-w-0"><p className="truncate text-sm font-black text-[#102a43]">{building.name}</p><p className="mt-1 truncate text-[10px] text-slate-400">{building.code} · {building.type === "subcontractor" ? "مقاول" : "مبنى مملوك"}</p><p className="mt-1 text-[10px] font-bold text-[#0d7180]">الميزانية: {money(building.budget)}</p></div></div>
-            <Button type="button" variant="outline" size="icon" onClick={() => onEdit(building)} className="h-9 w-9 shrink-0 rounded-xl border-[#c8dde0] bg-white text-[#0d4f62] hover:bg-[#edf7f6]" title={`تعديل ${building.name}`} aria-label={`تعديل ${building.name}`}><Pencil className="h-4 w-4" /></Button>
+            <div className="flex shrink-0 gap-1.5"><Button type="button" variant="outline" size="icon" onClick={() => onEdit(building)} className="h-9 w-9 rounded-xl border-[#c8dde0] bg-white text-[#0d4f62] hover:bg-[#edf7f6]" title={`تعديل ${building.name}`} aria-label={`تعديل ${building.name}`}><Pencil className="h-4 w-4" /></Button>{(movementCountByBuilding[String(building.id)] ?? 0) === 0 ? <Button type="button" variant="outline" size="icon" onClick={() => onDelete(building.id)} disabled={isDeleting} className="h-9 w-9 rounded-xl border-red-200 bg-white text-red-700 hover:bg-red-50" title={`حذف ${building.name}`} aria-label={`حذف ${building.name}`}><Trash2 className="h-4 w-4" /></Button> : null}</div>
           </article>)}
         </div> : <EmptyState icon={<Building2 className="h-6 w-6" />} title="لا توجد مبانٍ بعد" text="أضف اسم المبنى وكوده وميزانيته لتظهر خياراته في تقارير الصرف." compact />}
       </CardContent>

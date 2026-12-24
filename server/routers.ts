@@ -66,15 +66,18 @@ import {
   getBuildingCostComparison,
   createBuilding,
   updateBuilding,
+  deleteBuilding,
   createWarehouse,
   deleteEmptyWarehouse,
   updateWarehouse,
   listSuppliersWithProjectActivity,
   createSupplier,
   updateSupplier,
+  deleteSupplier,
   listCustomersWithProjectActivity,
   createCustomer,
   updateCustomer,
+  deleteCustomer,
   updateAddition,
   updateAdditionPermit,
   updateDisbursement,
@@ -584,6 +587,7 @@ export const appRouter = router({
     list: protectedProcedure.query(async ({ ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => listBuildings(scope.projectId)); }),
     create: protectedProcedure.input(buildingInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => createBuilding({ ...input, projectId: scope.projectId })); }),
     update: protectedProcedure.input(buildingUpdateInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertBuildingInProject(input.id, scope.projectId); return safe(() => updateBuilding(input)); }),
+    delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); await assertBuildingInProject(input.id, scope.projectId); return safe(() => deleteBuilding({ id: input.id, projectId: scope.projectId })); }),
   }),
   suppliers: router({
     list: permissionProcedure("suppliers").query(async ({ ctx }) => {
@@ -592,6 +596,7 @@ export const appRouter = router({
     }),
     create: protectedProcedure.input(supplierInput).mutation(({ input }) => safe(() => createSupplier(input))),
     update: protectedProcedure.input(supplierUpdateInput).mutation(({ input }) => safe(() => updateSupplier(input))),
+    delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => safe(() => deleteSupplier(input.id))),
   }),
   customers: router({
     list: permissionProcedure("customers").query(async ({ ctx }) => {
@@ -600,6 +605,7 @@ export const appRouter = router({
     }),
     create: protectedProcedure.input(customerInput).mutation(({ input }) => safe(() => createCustomer(input))),
     update: protectedProcedure.input(customerUpdateInput).mutation(({ input }) => safe(() => updateCustomer(input))),
+    delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => safe(() => deleteCustomer(input.id))),
   }),
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
