@@ -309,6 +309,13 @@
       "when": 1797695045000,
       "tag": "0046_repair_item_packaging_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "5",
+      "when": 1797695046000,
+      "tag": "0047_building_archive_status",
+      "breakpoints": true
     }
   ]
 }
