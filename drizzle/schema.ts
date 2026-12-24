@@ -239,7 +239,7 @@ export const buildings = mysqlTable("buildings", {
   code: varchar("code", { length: 64 }).notNull(),
   type: mysqlEnum("type", ["owned_building", "subcontractor"]).notNull().default("owned_building"),
   budget: decimal("budget", { precision: 14, scale: 2 }).default("0").notNull(),
-  status: mysqlEnum("status", ["active", "inactive"]).notNull().default("active"),
+  status: mysqlEnum("status", ["active", "archived"]).notNull().default("active"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
 }, table => [
