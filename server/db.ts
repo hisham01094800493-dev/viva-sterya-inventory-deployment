@@ -1045,7 +1045,8 @@ export async function listCustomersWithProjectActivity(
   for (const row of disbursementActivity) if (row.customerId != null) activity.set(row.customerId, Number(row.count));
   for (const row of transferSourceActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
   for (const row of transferDestinationActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
-  return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  const projectRows = projectId != null ? rows.filter(row => (activity.get(row.id) ?? 0) > 0) : [];
+  return projectRows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: true }));
 }
 
 export async function deleteCustomer(id: number) {
@@ -1157,7 +1158,8 @@ export async function listSuppliersWithProjectActivity(
   ]);
   const activity = new Map<number, number>();
   for (const row of activityRows) if (row.supplierId != null) activity.set(row.supplierId, Number(row.count));
-  return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  const projectRows = projectId != null ? rows.filter(row => (activity.get(row.id) ?? 0) > 0) : [];
+  return projectRows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: true }));
 }
 
 export async function deleteSupplier(id: number) {
