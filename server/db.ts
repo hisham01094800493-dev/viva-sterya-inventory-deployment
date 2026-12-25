@@ -1017,8 +1017,8 @@ export async function listCustomersWithProjectActivity(
 ) {
   const db = await requireDb();
   if (projectId == null) return [];
-  const [rows, disbursementActivity, transferSourceActivity, transferDestinationActivity] = await Promise.all([
-    db.select({ customer: customers }).from(customerProjects).innerJoin(customers, eq(customerProjects.customerId, customers.id)).where(eq(customerProjects.projectId, projectId)).orderBy(desc(customers.updatedAt)),
+  const linkedRows = await db.select({ customer: customers }).from(customerProjects).innerJoin(customers, eq(customerProjects.customerId, customers.id)).where(eq(customerProjects.projectId, projectId)).orderBy(desc(customers.updatedAt));
+  const [disbursementActivity, transferSourceActivity, transferDestinationActivity] = await Promise.all([
     db.select({ customerId: disbursements.customerId, count: count() })
       .from(disbursements)
       .where(and(
@@ -1048,7 +1048,14 @@ export async function listCustomersWithProjectActivity(
   for (const row of disbursementActivity) if (row.customerId != null) activity.set(row.customerId, Number(row.count));
   for (const row of transferSourceActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
   for (const row of transferDestinationActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
-  return rows.map(({ customer: row }) => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  const activityIds = Array.from(activity.keys());
+  const activityRows = activityIds.length ? await db.select().from(customers).where(inArray(customers.id, activityIds)) : [];
+  const rowsById = new Map<number, typeof customers.$inferSelect>();
+  for (const { customer } of linkedRows) rowsById.set(customer.id, customer);
+  for (const row of activityRows) rowsById.set(row.id, row);
+  return Array.from(rowsById.values())
+    .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())
+    .map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
 export async function deleteCustomer(id: number) {
@@ -1151,8 +1158,8 @@ export async function listSuppliersWithProjectActivity(
 ) {
   const db = await requireDb();
   if (projectId == null) return [];
-  const [rows, activityRows] = await Promise.all([
-    db.select({ supplier: suppliers }).from(supplierProjects).innerJoin(suppliers, eq(supplierProjects.supplierId, suppliers.id)).where(eq(supplierProjects.projectId, projectId)).orderBy(desc(suppliers.updatedAt)),
+  const linkedRows = await db.select({ supplier: suppliers }).from(supplierProjects).innerJoin(suppliers, eq(supplierProjects.supplierId, suppliers.id)).where(eq(supplierProjects.projectId, projectId)).orderBy(desc(suppliers.updatedAt));
+  const [activityRows] = await Promise.all([
     db.select({ supplierId: additions.supplierId, count: count() })
       .from(additions)
       .where(and(
@@ -1164,7 +1171,14 @@ export async function listSuppliersWithProjectActivity(
   ]);
   const activity = new Map<number, number>();
   for (const row of activityRows) if (row.supplierId != null) activity.set(row.supplierId, Number(row.count));
-  return rows.map(({ supplier: row }) => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  const activityIds = Array.from(activity.keys());
+  const movementRows = activityIds.length ? await db.select().from(suppliers).where(inArray(suppliers.id, activityIds)) : [];
+  const rowsById = new Map<number, typeof suppliers.$inferSelect>();
+  for (const { supplier } of linkedRows) rowsById.set(supplier.id, supplier);
+  for (const row of movementRows) rowsById.set(row.id, row);
+  return Array.from(rowsById.values())
+    .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime())
+    .map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
 export async function deleteSupplier(id: number) {
