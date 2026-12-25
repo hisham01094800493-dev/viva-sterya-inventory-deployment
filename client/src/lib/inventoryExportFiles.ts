@@ -7,7 +7,7 @@ let excelJsPromise: Promise<ExcelJsModule> | null = null;
 export const loadPdfTools = () => { void fetchArabicFontData(); return pdfToolsPromise ??= Promise.all([import("jspdf"), import("jspdf-autotable")]).then(([jspdf, table]) => ({ jsPDF: jspdf.jsPDF, autoTable: table.default })); };
 export const loadExcelJs = () => excelJsPromise ??= import("exceljs");
 import type { InventoryExportItem } from "./inventoryExport";
-import { buildInventoryPdfRows, filterInventoryExportRows, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, formatInventoryConditionLabel } from "./inventoryExport";
+import { buildInventoryPdfRows, filterInventoryExportRows, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, USED_RETURN_CONDITION_LABEL } from "./inventoryExport";
 import { downloadBlobFile, getExportImageExtension, savePdfFile } from "./inventoryExportRuntime";
 import { formatInventoryDate, inventoryDateKey } from "./inventoryDate";
 import { formatQuantity } from "./numberFormat";
@@ -25,7 +25,7 @@ export const movementPdfExportColumnsWithoutDetail = movementPdfExportColumns.fi
 export const movementExportColumnsWithoutDetail = movementExportColumns.filter(column => column !== "detail") as readonly Exclude<typeof movementExportColumns[number], "detail">[];
 const labels: Record<ExportColumnKey, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", cartonCount: "عدد الكراتين", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", documentImage: "صورة الإذن", type: "الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل" };
 const movementDetail = (row: MovementExportItem) => `${row.isNegativeCorrection ? "تصحيح سالب — " : ""}${row.detail}`;
-const inventoryConditionLabel = (condition?: InventoryExportItem["condition"]) => formatInventoryConditionLabel(condition);
+const inventoryConditionLabel = (condition?: InventoryExportItem["condition"]) => condition === "used_return" ? USED_RETURN_CONDITION_LABEL : "—";
 
 export async function blobToDataUrl(blob: Blob) { return await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(blob); }); }
 export async function convertWebpToPng(blob: Blob) { const bitmap = await createImageBitmap(blob); const canvas = document.createElement("canvas"); canvas.width = bitmap.width; canvas.height = bitmap.height; canvas.getContext("2d")?.drawImage(bitmap, 0, 0); bitmap.close(); return await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error("تعذر تحويل الصورة")), "image/png")); }
@@ -382,7 +382,7 @@ export async function buildItemCardExcel(card: ItemCardPdfData, options: { movem
   const sheet = workbook.addWorksheet("كارت الصنف", { views: [{ rightToLeft: true }] });
   sheet.addRow([`كارت صنف تفصيلي - ${card.item.name ?? "—"}`]);
   sheet.addRow(["الكود", card.item.code ?? "—", "الوحدة", card.item.unit ?? "—", "الرصيد الحالي", Number(card.item.currentStock ?? 0)]);
-  sheet.addRow(["الرصيد الأولي", Number(card.item.initialStock ?? 0), "سعر الوحدة", Number(card.item.unitPrice ?? 0), "حالة الصنف", inventoryConditionLabel(card.item.stockCondition)]);
+  sheet.addRow(["الرصيد الأولي", Number(card.item.initialStock ?? 0), "سعر الوحدة", Number(card.item.unitPrice ?? 0)]);
   const allRows = buildItemCardMovementRows(card);
   const rows = options.movementFilter && options.movementFilter !== "all" ? allRows.filter(row => row.movement === options.movementFilter) : allRows;
   const columns = ["date", "detail", "purpose", ...(options.includePermitColumn ? ["permitNumber"] : []), "movement", "openingStock", "addition", "returned", "disbursement", "runningStock", ...(options.includeUnitPrice !== false ? ["unitPrice"] : []), ...(options.includeTotalValue !== false ? ["totalValue"] : [])] as const;
@@ -771,7 +771,7 @@ export async function downloadAccountStatementPdf(rows: MovementExportItem[], op
 }
 
 export type ItemCardPdfData = {
-  item: InventoryExportItem & { id: number; initialStock?: number | string | null; imageUrl?: string | null; category?: string | null; unit?: string | null; currentStock?: number | string | null; stockCondition?: "new" | "used" | null };
+  item: InventoryExportItem & { id: number; initialStock?: number | string | null; imageUrl?: string | null; category?: string | null; unit?: string | null; currentStock?: number | string | null };
   additions: Array<Record<string, any>>;
   disbursements: Array<Record<string, any>>;
   returns: Array<Record<string, any>>;
@@ -865,7 +865,6 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
     [shapeArabic(doc, "الكود"), isolatePdfLatinRuns(String(card.item.code ?? "—"))],
     [shapeArabic(doc, "التصنيف"), shapeArabic(doc, String(card.item.category ?? "—"))],
     [shapeArabic(doc, "الوحدة"), shapeArabic(doc, String(card.item.unit ?? "—"))],
-    [shapeArabic(doc, "حالة الصنف"), shapeArabic(doc, inventoryConditionLabel(card.item.stockCondition))],
     [shapeArabic(doc, "الرصيد الأولي"), formatQuantity(card.item.initialStock ?? 0)],
     [shapeArabic(doc, "الرصيد الحالي"), formatQuantity(card.item.currentStock ?? 0)],
   ];

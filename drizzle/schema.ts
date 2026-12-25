@@ -293,7 +293,6 @@ export const items = mysqlTable("items", {
   specGroupKey: varchar("spec_group_key", { length: 128 }), // رابط اختياري لتجميع مواصفات الاسم الأساسي دون دمج الأرصدة
   tilesPerCarton: decimal("tiles_per_carton", { precision: 10, scale: 3 }), // عدد الوحدات/البلاطات في الكرتونة
   areaPerCarton: decimal("area_per_carton", { precision: 10, scale: 3 }), // مساحة الكرتونة بالمتر المربع
-  stockCondition: varchar("stock_condition", { length: 16 }), // حالة الصنف المسجلة على بطاقة الصنف: جديد أو مستعمل
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, table => [

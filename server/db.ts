@@ -2244,7 +2244,6 @@ export async function createItem(input: {
   tilesPerCarton?: number | string | null;
   areaPerCarton?: number | string | null;
   cartonsPerPallet?: number | string | null;
-  stockCondition?: "new" | "used" | null;
 }) {
   const db = await requireDb();
   const name = normalizeItemName(input.name);
@@ -2294,7 +2293,6 @@ export async function createItem(input: {
         tilesPerCarton: input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton)),
         areaPerCarton: input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton)),
         cartonsPerPallet: input.cartonsPerPallet == null ? null : toPositiveInteger(input.cartonsPerPallet),
-        stockCondition: input.stockCondition ?? null,
       });
       const itemId = resultInsertId(result);
       if (initial)
@@ -2500,7 +2498,6 @@ export async function updateItem(input: {
   tilesPerCarton?: number | string | null;
   areaPerCarton?: number | string | null;
   cartonsPerPallet?: number | string | null;
-  stockCondition?: "new" | "used" | null;
 }) {
   const db = await requireDb();
   return db.transaction(async (tx: any) => {
@@ -2545,7 +2542,6 @@ export async function updateItem(input: {
     if (input.tilesPerCarton !== undefined) updates.tilesPerCarton = input.tilesPerCarton == null ? null : fromScaled(toScaled(input.tilesPerCarton));
     if (input.areaPerCarton !== undefined) updates.areaPerCarton = input.areaPerCarton == null ? null : fromScaled(toScaled(input.areaPerCarton));
     if (input.cartonsPerPallet !== undefined) updates.cartonsPerPallet = input.cartonsPerPallet == null ? null : toPositiveInteger(input.cartonsPerPallet);
-    if (input.stockCondition !== undefined) updates.stockCondition = input.stockCondition;
     if (input.quantityPerCarton !== undefined) updates.quantityPerCarton = input.quantityPerCarton == null ? null : fromScaled(toScaled(input.quantityPerCarton));
     if (input.palletAreaM2 !== undefined) updates.palletAreaM2 = input.palletAreaM2 == null ? null : fromScaled(toScaled(input.palletAreaM2));
 

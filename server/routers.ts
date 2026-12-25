@@ -377,10 +377,6 @@ const optionalQuantityPerCarton = z.preprocess(
   value => (value === "" || value === undefined ? null : value),
   z.coerce.number().positive().nullable()
 ).optional();
-const optionalStockCondition = z.preprocess(
-  value => (value === "" || value === undefined ? null : value),
-  z.enum(["new", "used"]).nullable()
-).optional();
 
 const itemSpecShape = {
   itemType: z.enum(ITEM_TYPES).nullable().optional(),
@@ -392,7 +388,6 @@ const itemSpecShape = {
   tilesPerCarton: optionalSpecNumber,
   areaPerCarton: optionalSpecNumber,
   cartonsPerPallet: optionalCartonsPerPallet,
-  stockCondition: optionalStockCondition,
 };
 
 const itemInput = z.object({
