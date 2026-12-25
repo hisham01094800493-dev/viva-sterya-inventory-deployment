@@ -1017,7 +1017,10 @@ export async function listCustomersWithProjectActivity(
 ) {
   const db = await requireDb();
   if (projectId == null) return [];
-  const linkedRows = await db.select({ customer: customers }).from(customerProjects).innerJoin(customers, eq(customerProjects.customerId, customers.id)).where(eq(customerProjects.projectId, projectId)).orderBy(desc(customers.updatedAt));
+  const linkedRows = await db.select({ customer: customers }).from(customerProjects).innerJoin(customers, eq(customerProjects.customerId, customers.id)).where(eq(customerProjects.projectId, projectId)).orderBy(desc(customers.updatedAt)).catch(error => {
+    console.warn("[ProjectScope] customer_projects is unavailable; using legacy customer directory fallback:", error instanceof Error ? error.message : error);
+    return [];
+  });
   const [disbursementActivity, transferSourceActivity, transferDestinationActivity] = await Promise.all([
     db.select({ customerId: disbursements.customerId, count: count() })
       .from(disbursements)
@@ -1099,7 +1102,13 @@ export async function createCustomer(input: {
       notes: input.notes?.trim() || null,
     });
     const id = resultInsertId(result);
-    if (input.projectId != null) await db.insert(customerProjects).values({ customerId: id, projectId: input.projectId });
+    if (input.projectId != null) {
+      try {
+        await db.insert(customerProjects).values({ customerId: id, projectId: input.projectId });
+      } catch (error) {
+        console.warn("[ProjectScope] customer_projects link deferred:", error instanceof Error ? error.message : error);
+      }
+    }
     const rows = await db
       .select()
       .from(customers)
@@ -1165,7 +1174,10 @@ export async function listSuppliersWithProjectActivity(
 ) {
   const db = await requireDb();
   if (projectId == null) return [];
-  const linkedRows = await db.select({ supplier: suppliers }).from(supplierProjects).innerJoin(suppliers, eq(supplierProjects.supplierId, suppliers.id)).where(eq(supplierProjects.projectId, projectId)).orderBy(desc(suppliers.updatedAt));
+  const linkedRows = await db.select({ supplier: suppliers }).from(supplierProjects).innerJoin(suppliers, eq(supplierProjects.supplierId, suppliers.id)).where(eq(supplierProjects.projectId, projectId)).orderBy(desc(suppliers.updatedAt)).catch(error => {
+    console.warn("[ProjectScope] supplier_projects is unavailable; using legacy supplier directory fallback:", error instanceof Error ? error.message : error);
+    return [];
+  });
   const [activityRows] = await Promise.all([
     db.select({ supplierId: additions.supplierId, count: count() })
       .from(additions)
@@ -1223,7 +1235,13 @@ export async function createSupplier(input: {
       notes: input.notes?.trim() || null,
     });
     const id = resultInsertId(result);
-    if (input.projectId != null) await db.insert(supplierProjects).values({ supplierId: id, projectId: input.projectId });
+    if (input.projectId != null) {
+      try {
+        await db.insert(supplierProjects).values({ supplierId: id, projectId: input.projectId });
+      } catch (error) {
+        console.warn("[ProjectScope] supplier_projects link deferred:", error instanceof Error ? error.message : error);
+      }
+    }
     const rows = await db
       .select()
       .from(suppliers)
