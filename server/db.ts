@@ -34,6 +34,8 @@ import {
   InsertUser,
   suppliers,
   customers,
+  customerProjects,
+  supplierProjects,
   warehouses,
   buildings,
   itemWarehouseBalances,
@@ -1014,8 +1016,9 @@ export async function listCustomersWithProjectActivity(
   projectId?: number | null,
 ) {
   const db = await requireDb();
+  if (projectId == null) return [];
   const [rows, disbursementActivity, transferSourceActivity, transferDestinationActivity] = await Promise.all([
-    db.select().from(customers).orderBy(desc(customers.updatedAt)),
+    db.select({ customer: customers }).from(customerProjects).innerJoin(customers, eq(customerProjects.customerId, customers.id)).where(eq(customerProjects.projectId, projectId)).orderBy(desc(customers.updatedAt)),
     db.select({ customerId: disbursements.customerId, count: count() })
       .from(disbursements)
       .where(and(
@@ -1045,7 +1048,7 @@ export async function listCustomersWithProjectActivity(
   for (const row of disbursementActivity) if (row.customerId != null) activity.set(row.customerId, Number(row.count));
   for (const row of transferSourceActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
   for (const row of transferDestinationActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
-  return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  return rows.map(({ customer: row }) => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
 export async function deleteCustomer(id: number) {
@@ -1067,6 +1070,7 @@ export async function createCustomer(input: {
   email?: string | null;
   address?: string | null;
   notes?: string | null;
+  projectId?: number | null;
 }) {
   const db = await requireDb();
   const name = input.name.trim();
@@ -1080,10 +1084,12 @@ export async function createCustomer(input: {
       address: input.address?.trim() || null,
       notes: input.notes?.trim() || null,
     });
+    const id = resultInsertId(result);
+    if (input.projectId != null) await db.insert(customerProjects).values({ customerId: id, projectId: input.projectId });
     const rows = await db
       .select()
       .from(customers)
-      .where(eq(customers.id, resultInsertId(result)))
+      .where(eq(customers.id, id))
       .limit(1);
     return rows[0];
   } catch (error: any) {
@@ -1144,8 +1150,9 @@ export async function listSuppliersWithProjectActivity(
   projectId?: number | null,
 ) {
   const db = await requireDb();
+  if (projectId == null) return [];
   const [rows, activityRows] = await Promise.all([
-    db.select().from(suppliers).orderBy(desc(suppliers.updatedAt)),
+    db.select({ supplier: suppliers }).from(supplierProjects).innerJoin(suppliers, eq(supplierProjects.supplierId, suppliers.id)).where(eq(supplierProjects.projectId, projectId)).orderBy(desc(suppliers.updatedAt)),
     db.select({ supplierId: additions.supplierId, count: count() })
       .from(additions)
       .where(and(
@@ -1157,7 +1164,7 @@ export async function listSuppliersWithProjectActivity(
   ]);
   const activity = new Map<number, number>();
   for (const row of activityRows) if (row.supplierId != null) activity.set(row.supplierId, Number(row.count));
-  return rows.map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
+  return rows.map(({ supplier: row }) => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
 export async function deleteSupplier(id: number) {
@@ -1176,6 +1183,7 @@ export async function createSupplier(input: {
   email?: string | null;
   address?: string | null;
   notes?: string | null;
+  projectId?: number | null;
 }) {
   const db = await requireDb();
   const name = input.name.trim();
@@ -1189,6 +1197,7 @@ export async function createSupplier(input: {
       notes: input.notes?.trim() || null,
     });
     const id = resultInsertId(result);
+    if (input.projectId != null) await db.insert(supplierProjects).values({ supplierId: id, projectId: input.projectId });
     const rows = await db
       .select()
       .from(suppliers)

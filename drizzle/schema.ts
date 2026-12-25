@@ -341,6 +341,30 @@ export const customers = mysqlTable("customers", {
 export type Customer = typeof customers.$inferSelect;
 export type InsertCustomer = typeof customers.$inferInsert;
 
+export const customerProjects = mysqlTable("customer_projects", {
+  id: int("id").autoincrement().primaryKey(),
+  customerId: int("customer_id").notNull(),
+  projectId: int("project_id").notNull(),
+}, table => [
+  uniqueIndex("customer_projects_customer_project_uq").on(table.customerId, table.projectId),
+  index("customer_projects_project_id_idx").on(table.projectId),
+]);
+
+export type CustomerProject = typeof customerProjects.$inferSelect;
+export type InsertCustomerProject = typeof customerProjects.$inferInsert;
+
+export const supplierProjects = mysqlTable("supplier_projects", {
+  id: int("id").autoincrement().primaryKey(),
+  supplierId: int("supplier_id").notNull(),
+  projectId: int("project_id").notNull(),
+}, table => [
+  uniqueIndex("supplier_projects_supplier_project_uq").on(table.supplierId, table.projectId),
+  index("supplier_projects_project_id_idx").on(table.projectId),
+]);
+
+export type SupplierProject = typeof supplierProjects.$inferSelect;
+export type InsertSupplierProject = typeof supplierProjects.$inferInsert;
+
 export const additions = mysqlTable("additions", {
   id: int("id").autoincrement().primaryKey(),
   projectId: int("project_id"),

@@ -594,7 +594,7 @@ export const appRouter = router({
       const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
       return safe(() => listSuppliersWithProjectActivity(ctx.permissions.allowedWarehouseIds, scope.projectId));
     }),
-    create: protectedProcedure.input(supplierInput).mutation(({ input }) => safe(() => createSupplier(input))),
+    create: protectedProcedure.input(supplierInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => createSupplier(scope.projectId != null ? { ...input, projectId: scope.projectId } : input)); }),
     update: protectedProcedure.input(supplierUpdateInput).mutation(({ input }) => safe(() => updateSupplier(input))),
     delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => safe(() => deleteSupplier(input.id))),
   }),
@@ -603,7 +603,7 @@ export const appRouter = router({
       const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
       return safe(() => listCustomersWithProjectActivity(ctx.permissions.allowedWarehouseIds, scope.projectId));
     }),
-    create: protectedProcedure.input(customerInput).mutation(({ input }) => safe(() => createCustomer(input))),
+    create: protectedProcedure.input(customerInput).mutation(async ({ input, ctx }) => { const scope = await resolveProjectScope(ctx.user.id, ctx.user.role); return safe(() => createCustomer(scope.projectId != null ? { ...input, projectId: scope.projectId } : input)); }),
     update: protectedProcedure.input(customerUpdateInput).mutation(({ input }) => safe(() => updateCustomer(input))),
     delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ input }) => safe(() => deleteCustomer(input.id))),
   }),
