@@ -1049,6 +1049,13 @@ export async function listCustomersWithProjectActivity(
   for (const row of transferSourceActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
   for (const row of transferDestinationActivity) if (row.customerId != null) activity.set(row.customerId, (activity.get(row.customerId) ?? 0) + Number(row.count));
   const activityIds = Array.from(activity.keys());
+  // توافق مؤقت مع السجلات القديمة التي أُنشئت قبل تفعيل ربط الجهات بالمشروعات.
+  // لا نعرض الدليل العام إلا عندما لا توجد أي روابط أو حركات للمشروع الحالي؛
+  // بمجرد وجود بيانات مشروع، يظل العرض معزولًا بالمشروع النشط.
+  if (!linkedRows.length && !activityIds.length) {
+    const legacyRows = await db.select().from(customers).orderBy(desc(customers.updatedAt));
+    return legacyRows.map(row => ({ ...row, activeProjectMovementCount: 0, hasActivityInActiveProject: false }));
+  }
   const activityRows = activityIds.length ? await db.select().from(customers).where(inArray(customers.id, activityIds)) : [];
   const rowsById = new Map<number, typeof customers.$inferSelect>();
   for (const { customer } of linkedRows) rowsById.set(customer.id, customer);
@@ -1172,6 +1179,11 @@ export async function listSuppliersWithProjectActivity(
   const activity = new Map<number, number>();
   for (const row of activityRows) if (row.supplierId != null) activity.set(row.supplierId, Number(row.count));
   const activityIds = Array.from(activity.keys());
+  // توافق مؤقت مع الموردين القدامى قبل إنشاء جدول ربط الموردين بالمشروعات.
+  if (!linkedRows.length && !activityIds.length) {
+    const legacyRows = await db.select().from(suppliers).orderBy(desc(suppliers.updatedAt));
+    return legacyRows.map(row => ({ ...row, activeProjectMovementCount: 0, hasActivityInActiveProject: false }));
+  }
   const movementRows = activityIds.length ? await db.select().from(suppliers).where(inArray(suppliers.id, activityIds)) : [];
   const rowsById = new Map<number, typeof suppliers.$inferSelect>();
   for (const { supplier } of linkedRows) rowsById.set(supplier.id, supplier);
