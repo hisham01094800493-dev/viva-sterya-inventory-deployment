@@ -10,6 +10,7 @@ import { ARABIC_PDF_FONT_URL, buildAccountStatementExcel, buildAccountStatementP
 import { countMovementRows, createReportExportRequest, estimatePdfRemainingSeconds, filterMovementRows, filterMovementRowsByPurpose, filterMovementRowsBySearch, formatReportPartySummary } from "../client/src/pages/ReportsPage";
 import { createReportMailtoUrl, sharePdfFile } from "../client/src/lib/reportSharing";
 import { formatInventoryDate } from "../client/src/lib/inventoryDate";
+import { formatInventoryConditionLabel } from "../client/src/lib/inventoryExport";
 import { ITEM_CARD_MOVEMENT_FILTER_KEY, ITEM_CARD_PERMIT_COLUMN_KEY, ITEM_CARD_TOTAL_VALUE_KEY, ITEM_CARD_UNIT_PRICE_KEY, readItemCardColumnPreference, readItemCardMovementFilter, writeItemCardColumnPreference, writeItemCardMovementFilter } from "../client/src/lib/itemCardPreferences";
 import autoTable from "jspdf-autotable";
 
@@ -18,6 +19,13 @@ vi.mock("jspdf-autotable", () => ({ default: vi.fn() }));
 const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
 describe("تحسينات تقارير المخزون", () => {
+  it("يعرض حالة الصنف صراحةً كجديد أو مستعمل، ويشير للقديم غير المحدد بوضوح", () => {
+    expect(formatInventoryConditionLabel("new")).toBe("جديد");
+    expect(formatInventoryConditionLabel("used")).toBe("مستعمل");
+    expect(formatInventoryConditionLabel("used_return")).toBe("مستعمل / مرتجع قديم");
+    expect(formatInventoryConditionLabel(null)).toBe("غير محدد");
+  });
+
   it("يحافظ على رموز المقاس بين الأرقام داخل اسم الصنف في PDF", () => {
     expect(normalizePdfMixedArabicText("وش لوحة كهرباء شاليه 30×30")).toBe("وش لوحة كهرباء شاليه 30×30");
     expect(normalizePdfMixedArabicText("وش لوحة كهرباء شاليه ٣٠*٣٠")).toBe("وش لوحة كهرباء شاليه ٣٠*٣٠");
@@ -278,9 +286,13 @@ describe("تحسينات تقارير المخزون", () => {
 
   it("ينشئ كارت صنف PDF بالرصيد الأولي وكل الإضافات والصرف والمرتجعات", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(tinyPng, { headers: { "content-type": "image/png" } })));
-    const pdf = await buildItemCardPdf({ item: { id: 3, code: "10001", name: "صنف تجريبي", category: "أدوات", unit: "قطعة", initialStock: "5.000", currentStock: "8.000", incomingStock: "4.000", outgoingStock: "1.000", reorderLevel: "2.000", unitPrice: "12.50", imageUrl: "/item.png" } as any, additions: [{ date: "2026-08-01", eznNum: "A-1", quantity: 4, unitPrice: 12.5, supplier: "المورد" }], disbursements: [{ date: "2026-08-02", eznNum: "D-1", quantity: 1, unitPrice: 12.5, destination: "قسم" }], returns: [{ date: "2026-08-03", eznNum: "R-1", quantity: 1, unitPrice: 12.5, fromStore: "عميل" }] });
+    vi.mocked(autoTable).mockClear();
+    const pdf = await buildItemCardPdf({ item: { id: 3, code: "10001", name: "صنف تجريبي", category: "أدوات", unit: "قطعة", stockCondition: "used", initialStock: "5.000", currentStock: "8.000", incomingStock: "4.000", outgoingStock: "1.000", reorderLevel: "2.000", unitPrice: "12.50", imageUrl: "/item.png" } as any, additions: [{ date: "2026-08-01", eznNum: "A-1", quantity: 4, unitPrice: 12.5, supplier: "المورد" }], disbursements: [{ date: "2026-08-02", eznNum: "D-1", quantity: 1, unitPrice: 12.5, destination: "قسم" }], returns: [{ date: "2026-08-03", eznNum: "R-1", quantity: 1, unitPrice: 12.5, fromStore: "عميل" }] });
     expect(pdf.output("arraybuffer").byteLength).toBeGreaterThan(500);
     const calls = vi.mocked(autoTable).mock.calls;
+    const itemInfoOptions = calls[0]?.[1] as { body?: unknown[][] };
+    expect(itemInfoOptions.body?.flat()).toContain(shapeArabic(pdf, "حالة الصنف"));
+    expect(itemInfoOptions.body?.flat()).toContain(shapeArabic(pdf, "مستعمل"));
     expect(calls.flatMap(call => ((call[1] as any)?.body ?? [])).flat()).toEqual(expect.arrayContaining([shapeArabic(pdf, "إضافة"), shapeArabic(pdf, "صرف"), shapeArabic(pdf, "مرتجع"), shapeArabic(pdf, "الإجمالي"), "01-08-2026"]));
     const movementTableOptions = calls.at(-1)?.[1] as { body?: unknown[][] };
     expect(movementTableOptions.body?.some(row => row.includes("01-08-2026"))).toBe(true);
@@ -316,11 +328,12 @@ describe("تحسينات تقارير المخزون", () => {
     const writingRowsOptions = vi.mocked(autoTable).mock.calls.at(-1)?.[1] as { body?: unknown[][] };
     expect(writingRowsOptions.body?.length).toBeGreaterThan(0);
     expect(writingRowsOptions.body?.every(row => row.every(cell => cell === ""))).toBe(true);
-    const itemWorkbook = await buildItemCardExcel({ item: { id: 5, code: "X-5", name: "صنف Excel", initialStock: 3, currentStock: 4, unit: "طن", unitPrice: 20 } as any, additions: [{ date: "2026-08-01", eznNum: "A-5", quantity: 2, supplier: "مورد" }], disbursements: [{ date: "2026-08-02", eznNum: "D-5", quantity: 1, destination: "عميل" }], returns: [] }, { includePermitColumn: true, movementFilter: "صرف" });
+    const itemWorkbook = await buildItemCardExcel({ item: { id: 5, code: "X-5", name: "صنف Excel", stockCondition: "used", initialStock: 3, currentStock: 4, unit: "طن", unitPrice: 20 } as any, additions: [{ date: "2026-08-01", eznNum: "A-5", quantity: 2, supplier: "مورد" }], disbursements: [{ date: "2026-08-02", eznNum: "D-5", quantity: 1, destination: "عميل" }], returns: [] }, { includePermitColumn: true, movementFilter: "صرف" });
     const itemOutput = await itemWorkbook.xlsx.writeBuffer();
     const reopenedItemWorkbook = new ExcelJS.Workbook();
     await reopenedItemWorkbook.xlsx.load(itemOutput as ExcelJS.Buffer);
     expect(reopenedItemWorkbook.worksheets[0].getRow(4).values).toContain("التاريخ");
+    expect(reopenedItemWorkbook.worksheets[0].getRow(3).values).toContain("مستعمل");
     expect(reopenedItemWorkbook.worksheets[0].getRow(4).values).toContain("رقم الإذن");
     expect(reopenedItemWorkbook.worksheets[0].getRow(5).values).toContain("02-08-2026");
     expect(reopenedItemWorkbook.worksheets[0].getRow(5).values).toContain("D-5");
