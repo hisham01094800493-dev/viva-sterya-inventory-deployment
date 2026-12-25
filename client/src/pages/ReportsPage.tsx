@@ -60,6 +60,15 @@ export function filterMovementRowsByPurpose(rows: MovementExportItem[], addition
 export function countMovementRows(rows: MovementExportItem[]) { return rows.reduce<Record<"all" | "إضافة" | "صرف" | "مرتجع", number>>((counts, row) => { counts.all += 1; const category = movementCategory(row.type); if (category === "إضافة" || category === "صرف" || category === "مرتجع") counts[category] += 1; return counts; }, { all: 0, إضافة: 0, صرف: 0, مرتجع: 0 }); }
 export function estimatePdfRemainingSeconds(elapsedSeconds: number, progress: number) { if (!Number.isFinite(elapsedSeconds) || !Number.isFinite(progress) || elapsedSeconds <= 0 || progress <= 0 || progress >= 100) return progress >= 100 ? 0 : null; return Math.max(1, Math.ceil(elapsedSeconds * (100 - progress) / progress)); }
 
+/**
+ * حالة مؤقتة للعرض فقط: لا تغيّر الرصيد ولا تنشئ حركة، وتُستخدم عندما
+ * يوضح التصنيف أن الصنف مستعمل أو مرتجع قبل تسجيل إذن إضافة/مرتجع فعلي.
+ */
+export function inferInventoryConditionFromCategory(category: unknown): "used_return" | null {
+  const normalized = String(category ?? "").trim().toLocaleLowerCase("ar-EG");
+  return /مستعمل|مستعملة|مستعملات|مرتجع|مرتجعات|\bused\b|\breturn\b/i.test(normalized) ? "used_return" : null;
+}
+
 export function formatReportPartySummary(incomingFrom: string, outgoingTo: string) {
   const from = incomingFrom.trim();
   const to = outgoingTo.trim();
@@ -458,7 +467,7 @@ export default function ReportsPage() {
       balanceWarehouseId,
       new Set(stockByItemId.keys()),
     );
-    return consolidateInventoryRows(reportItems.map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: resolveInventoryReportStock(item, balanceWarehouseId, stockByItemId), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) }))).map(item => ({ ...item, condition: usedReturnCondition }));
+    return consolidateInventoryRows(reportItems.map(item => ({ ...item, category: item.category || "بدون تصنيف", unit: item.unit || "—", currentStock: resolveInventoryReportStock(item, balanceWarehouseId, stockByItemId), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0) }))).map(item => ({ ...item, condition: usedReturnCondition ?? inferInventoryConditionFromCategory(item.category) }));
   }, [items.data, warehouseBalanceRows.data, inventoryReportStocks.data, balanceWarehouseId, warehouses.data, activeProjectName, appliedReportFilters]);
   const filteredAdditions = reportDataset.data?.additions ?? [];
   const filteredDisbursements = reportDataset.data?.disbursements ?? [];
