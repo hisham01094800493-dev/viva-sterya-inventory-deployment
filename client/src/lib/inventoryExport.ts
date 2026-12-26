@@ -31,6 +31,28 @@ export function getInventoryItemStatusLabel(itemStatus?: string | null, conditio
   return status || "جديد";
 }
 
+export const inventoryPdfColumnLabels: Record<string, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", cartonCount: "عدد الكراتين", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون", image: "صورة الصنف", itemStatus: "حالة الصنف" };
+
+export function buildInventoryExportRow(item: Partial<InventoryExportItem> & { code?: string | number; name?: string }) {
+  const row: InventoryExportItem = {
+    code: String(item.code ?? ""),
+    name: String(item.name ?? ""),
+    category: String(item.category || "بدون تصنيف"),
+    unit: String(item.unit || "وحدة"),
+    currentStock: Number(item.currentStock ?? 0),
+    reorderLevel: Number(item.reorderLevel ?? 0),
+    unitPrice: Number(item.unitPrice ?? 0),
+    imageUrl: item.imageUrl ?? null,
+    condition: item.condition === "used_return" ? "used_return" : null,
+    itemStatus: getInventoryItemStatusLabel(item.itemStatus, item.condition),
+    tilesPerCarton: item.tilesPerCarton ?? null,
+    areaPerCarton: item.areaPerCarton ?? null,
+    cartonsPerPallet: item.cartonsPerPallet ?? null,
+    palletAreaM2: item.palletAreaM2 ?? null,
+  };
+  return { ...row, ...calculateInventoryPackaging(row) };
+}
+
 export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "currentStock" | "unit" | "tilesPerCarton" | "quantityPerCarton" | "palletAreaM2" | "areaPerCarton" | "cartonsPerPallet">) {
   const stock = Number(item.currentStock ?? 0);
   const tilesPerCarton = Number(item.tilesPerCarton ?? 0);

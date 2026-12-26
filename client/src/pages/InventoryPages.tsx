@@ -87,11 +87,10 @@ import { ImageHoverPreview } from "@/components/ImageHoverPreview";
 import BarcodeScanner, { normalizeScannedBarcode } from "@/components/BarcodeScanner";
 import { ProjectsManagerCard } from "@/components/ProjectsManagerCard";
 import { formatQuantity } from "@/lib/numberFormat";
-import { calculateInventoryPackaging, isTonneMeasurementUnit, packagingQuantityBaseToInput, packagingQuantityInputToBase } from "@/lib/inventoryExport";
+import { buildInventoryExportRow, inventoryPdfColumnLabels, isTonneMeasurementUnit, packagingQuantityBaseToInput, packagingQuantityInputToBase } from "@/lib/inventoryExport";
 
 
 const movementPdfColumnLabels: Record<string, string> = { type: "نوع الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", name: "اسم الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل", unitPrice: "سعر الوحدة", totalValue: "الإجمالي", documentImage: "صورة الإذن" };
-const inventoryPdfColumnLabels: Record<string, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", cartonCount: "عدد الكراتين", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون", image: "صورة الصنف", condition: "حالة الصنف" };
 const PdfPageCanvas = lazy(() => import("@/components/PdfPageCanvas").then(module => ({ default: module.PdfPageCanvas })));
 const triggerHaptic = (duration = 10, enabled = true) => { if (enabled && typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(duration); };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -563,11 +562,7 @@ export function ItemsPage() {
     return result;
   }
   function inventoryExportRows(items: any[]) {
-    return items.map(item => {
-      const row = { code: String(item.code ?? ""), name: String(item.name ?? ""), category: String(item.category || "بدون تصنيف"), unit: String(item.unit || "وحدة"), currentStock: Number(item.currentStock ?? 0), reorderLevel: Number(item.reorderLevel ?? 0), unitPrice: Number(item.unitPrice ?? 0), imageUrl: item.imageUrl ?? null, condition: (item as any).condition === "used_return" ? "used_return" as const : null, tilesPerCarton: item.tilesPerCarton ?? null, areaPerCarton: item.areaPerCarton ?? null, cartonsPerPallet: item.cartonsPerPallet ?? null, palletAreaM2: item.palletAreaM2 ?? null };
-      const packaging = calculateInventoryPackaging(row);
-      return { ...row, cartonCount: packaging.cartonCount, palletCount: packaging.palletCount };
-    });
+    return items.map(buildInventoryExportRow);
   }
   async function exportInventoryExcel() {
     try {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, getInventoryItemStatusLabel, getItemCardPackagingCardVisibility, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
+import { buildInventoryExportRow, calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, getInventoryItemStatusLabel, getItemCardPackagingCardVisibility, inventoryPdfColumnLabels, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
@@ -16,6 +16,16 @@ describe("getInventoryItemStatusLabel", () => {
     expect(getInventoryItemStatusLabel(null, "used_return")).toBe("مستعمل / مرتجع قديم");
     expect(getInventoryItemStatusLabel("مستعمل", "used_return")).toBe("مستعمل");
     expect(getInventoryItemStatusLabel(null, null)).toBe("جديد");
+  });
+});
+
+describe("inventory screen export status", () => {
+  it("carries the saved item status into PDF and Excel rows", () => {
+    expect(buildInventoryExportRow({ code: "A-1", name: "صنف", itemStatus: "يحتاج صيانة" }).itemStatus).toBe("يحتاج صيانة");
+  });
+
+  it("shows the matching label next to the PDF item-status column option", () => {
+    expect(inventoryPdfColumnLabels.itemStatus).toBe("حالة الصنف");
   });
 });
 
