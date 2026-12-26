@@ -271,6 +271,7 @@ export const items = mysqlTable("items", {
   projectId: int("project_id"),
   warehouseId: int("warehouse_id"), // المخزن الأساسي للصنف
   name: text("name").notNull(), // بيان / اسم الصنف
+  itemStatus: varchar("item_status", { length: 64 }).notNull().default("جديد"), // حالة الصنف
   initialStock: decimal("initial_stock", { precision: 12, scale: 3 }).default("0").notNull(), // الرصيد الأولي
   incomingStock: decimal("incoming_stock", { precision: 12, scale: 3 }).default("0").notNull(), // الوارد
   outgoingStock: decimal("outgoing_stock", { precision: 12, scale: 3 }).default("0").notNull(), // المنصرف

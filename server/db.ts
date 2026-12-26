@@ -2302,6 +2302,7 @@ export async function createItem(input: {
   code?: string;
   warehouseId?: number | null;
   name: string;
+  itemStatus?: string;
   initialStock?: number;
   reorderLevel?: number;
   category?: string | null;
@@ -2349,6 +2350,7 @@ export async function createItem(input: {
         warehouseId: warehouse.id,
         projectId,
         name,
+        itemStatus: input.itemStatus?.trim() || "جديد",
         initialStock: fromScaled(initial),
         incomingStock: "0.000",
         outgoingStock: "0.000",
@@ -2557,6 +2559,7 @@ export async function updateItem(input: {
   code?: string;
   warehouseId?: number | null;
   name?: string;
+  itemStatus?: string;
   initialStock?: number;
   reorderLevel?: number;
   category?: string | null;
@@ -2624,6 +2627,7 @@ export async function updateItem(input: {
 
     if (input.code !== undefined) updates.code = normalizeItemCode(input.code);
     if (input.name !== undefined) updates.name = normalizeItemName(input.name);
+    if (input.itemStatus !== undefined) updates.itemStatus = input.itemStatus.trim() || "جديد";
     if (input.warehouseId !== undefined) {
       const nextWarehouse = await resolveWarehouseId(
         tx,
@@ -4853,6 +4857,7 @@ export async function getReportDataset(
           .selectDistinct({
             code: items.code,
             name: items.name,
+            itemStatus: items.itemStatus,
             initialStock: items.initialStock,
             currentStock: items.currentStock,
             unitPrice: items.unitPrice,
@@ -4872,6 +4877,7 @@ export async function getReportDataset(
           .select({
             code: items.code,
             name: items.name,
+            itemStatus: items.itemStatus,
             initialStock: items.initialStock,
             currentStock: items.currentStock,
             unitPrice: items.unitPrice,
@@ -5067,6 +5073,7 @@ export async function getReportDataset(
     return {
       code: item.code,
       name: item.name,
+      itemStatus: item.itemStatus ?? "جديد",
       initialStock,
       additions: additionsTotal,
       disbursements: disbursementsTotal,

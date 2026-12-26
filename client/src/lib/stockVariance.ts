@@ -6,6 +6,7 @@ export type StockVarianceItem = {
   outgoingStock?: number | string | null;
   currentStock?: number | string | null;
   unitPrice?: number | string | null;
+  itemStatus?: string | null;
   warehouseId?: number | null;
 };
 
@@ -18,6 +19,7 @@ export type StockVarianceMovement = {
 export type StockVarianceRow = {
   code: string;
   name: string;
+  itemStatus: string;
   initialStock: number;
   additions: number;
   disbursements: number;
@@ -61,6 +63,7 @@ export function buildStockVarianceRows(
     return {
       code: item.code,
       name: item.name,
+      itemStatus: item.itemStatus || "جديد",
       initialStock,
       additions: additionsTotal,
       disbursements: disbursementsTotal,

@@ -12,6 +12,7 @@ export type InventoryExportItem = {
   imageUrl?: string | null;
   documentImageUrl?: string | null;
   condition?: "used_return" | null;
+  itemStatus?: string | null;
   tilesPerCarton?: number | string | null;
   quantityPerCarton?: number | string | null;
   palletAreaM2?: number | string | null;

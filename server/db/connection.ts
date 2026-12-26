@@ -241,6 +241,7 @@ export async function getDb() {
         `ALTER TABLE items ADD COLUMN tiles_per_carton DECIMAL(10,3) NULL`,
         `ALTER TABLE items ADD COLUMN area_per_carton DECIMAL(10,3) NULL`,
         `ALTER TABLE items ADD COLUMN cartons_per_pallet INT NULL`,
+        `ALTER TABLE items ADD COLUMN item_status VARCHAR(64) NOT NULL DEFAULT 'جديد'`,
       ];
       for (const migrationSql of itemSpecificationMigrations) {
         try {

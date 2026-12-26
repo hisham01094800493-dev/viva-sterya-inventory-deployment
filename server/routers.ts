@@ -394,6 +394,7 @@ const itemInput = z.object({
   code: z.string().trim().max(64).optional(),
   warehouseId: z.number().int().positive().nullable().optional(),
   name: z.string().trim().min(1, "اسم الصنف مطلوب").max(500),
+  itemStatus: z.string().trim().min(1, "حالة الصنف مطلوبة").max(64).default("جديد"),
   initialStock: z.coerce.number().min(0).default(0),
   reorderLevel: z.coerce.number().min(0).default(0),
   category: z.string().trim().max(128).nullable().optional(),

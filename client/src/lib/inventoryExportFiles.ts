@@ -17,13 +17,13 @@ import type { StockVarianceRow } from "./stockVariance";
 import type { AccountItemSummary } from "./accountStatementGrouping";
 
 export type MovementExportItem = { id?: number; currentStock?: number; category?: string | null; unit?: string | null; tilesPerCarton?: number | string | null; quantityPerCarton?: number | string | null; palletAreaM2?: number | string | null; areaPerCarton?: number | string | null; cartonsPerPallet?: number | string | null; cartonCount?: number | null; palletCount?: number | null; type: string; date: string; eznNum: string; itemCode: string; name?: string; quantity: number; detail: string; purpose?: string | null; additionPurpose?: string | null; disbursementPurpose?: string | null; returnPurpose?: string | null; unitPrice: number; totalValue: number; imageUrl?: string | null; documentImageUrl?: string | null; isNegativeCorrection?: boolean };
-export const inventoryExportColumns = ["code", "name", "category", "unit", "currentStock", "cartonCount", "palletCount", "reorderLevel", "unitPrice", "totalValue", "image", "condition"] as const;
+export const inventoryExportColumns = ["code", "name", "category", "unit", "currentStock", "cartonCount", "palletCount", "reorderLevel", "unitPrice", "totalValue", "image", "condition", "itemStatus"] as const;
 export const movementExportColumns = ["name", "category", "type", "date", "eznNum", "itemCode", "quantity", "cartonCount", "palletCount", "additionPurpose", "disbursementPurpose", "returnPurpose", "unitPrice", "totalValue", "image", "documentImage", "detail"] as const;
 export type ExportColumnKey = typeof inventoryExportColumns[number] | typeof movementExportColumns[number];
 export const movementPdfExportColumns = ["name", "category", "type", "date", "eznNum", "itemCode", "quantity", "cartonCount", "palletCount", "additionPurpose", "disbursementPurpose", "returnPurpose", "unitPrice", "totalValue", "documentImage", "detail"] as const;
 export const movementPdfExportColumnsWithoutDetail = movementPdfExportColumns.filter(column => column !== "detail") as readonly Exclude<typeof movementPdfExportColumns[number], "detail">[];
 export const movementExportColumnsWithoutDetail = movementExportColumns.filter(column => column !== "detail") as readonly Exclude<typeof movementExportColumns[number], "detail">[];
-const labels: Record<ExportColumnKey, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", cartonCount: "عدد الكراتين", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة الصنف", documentImage: "صورة الإذن", type: "الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل" };
+const labels: Record<ExportColumnKey, string> = { code: "كود الصنف", name: "اسم الصنف", category: "التصنيف", unit: "الوحدة", currentStock: "الرصيد الحالي", cartonCount: "عدد الكراتين", palletCount: "عدد البالتات", reorderLevel: "حد الطلب", unitPrice: "سعر الوحدة", totalValue: "قيمة المخزون/الحركة", image: "صورة الصنف", condition: "حالة المرتجع", itemStatus: "حالة الصنف", documentImage: "صورة الإذن", type: "الحركة", date: "التاريخ", eznNum: "رقم الإذن", itemCode: "كود الصنف", quantity: "الكمية", additionPurpose: "لِزوم الإضافة", disbursementPurpose: "لِزوم الصرف", returnPurpose: "لِزوم الارتجاع", detail: "التفاصيل" };
 const movementDetail = (row: MovementExportItem) => `${row.isNegativeCorrection ? "تصحيح سالب — " : ""}${row.detail}`;
 const inventoryConditionLabel = (condition?: InventoryExportItem["condition"]) => condition === "used_return" ? USED_RETURN_CONDITION_LABEL : "—";
 
@@ -271,6 +271,7 @@ export async function buildInventoryExcel(rows: InventoryExportItem[], options: 
     name: { header: labels.name, key: "name", width: 38 },
     category: { header: labels.category, key: "category", width: 22 },
     condition: { header: labels.condition, key: "condition", width: 24 },
+    itemStatus: { header: labels.itemStatus, key: "itemStatus", width: 22 },
     unit: { header: labels.unit, key: "unit", width: 13 },
     currentStock: { header: labels.currentStock, key: "currentStock", width: 17 },
     reorderLevel: { header: labels.reorderLevel, key: "reorderLevel", width: 15 },
@@ -714,7 +715,7 @@ export async function buildMovementPdf(rows: MovementExportItem[], options: { co
 
 export async function downloadMovementPdf(rows: MovementExportItem[], options: { columns?: ExportColumnKey[]; logo?: string | null; date?: Date; title?: string; summary?: string | string[]; watermarkEnabled?: boolean; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean } = {}) { const doc = await buildMovementPdf(rows, options); savePdfFile(doc, "smart-inventory-disbursements-returns.pdf"); }
 
-const varianceLabels = { code: "كود الصنف", name: "اسم الصنف", initialStock: "الرصيد الأولي", additions: "الإضافات", disbursements: "الصرف", returns: "المرتجعات", net: "الصافي", recordedStock: "الرصيد المسجل", expectedStock: "الرصيد المتوقع", variance: "الفرق", status: "الحالة" } as const;
+const varianceLabels = { code: "كود الصنف", name: "اسم الصنف", itemStatus: "حالة الصنف", initialStock: "الرصيد الأولي", additions: "الإضافات", disbursements: "الصرف", returns: "المرتجعات", net: "الصافي", recordedStock: "الرصيد المسجل", expectedStock: "الرصيد المتوقع", variance: "الفرق", status: "الحالة" } as const;
 
 export async function buildStockVarianceExcel(rows: StockVarianceRow[]) {
   const ExcelJS = await loadExcelJs(); const workbook = new ExcelJS.Workbook();

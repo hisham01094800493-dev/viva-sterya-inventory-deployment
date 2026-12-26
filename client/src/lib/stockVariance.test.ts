@@ -17,7 +17,7 @@ describe("stock variance report", () => {
 
   it("ignores non-return transfers and identifies a matching balance", () => {
     const [row] = buildStockVarianceRows(
-      [{ code: "A", name: "صنف", initialStock: 2, currentStock: 5 }],
+      [{ code: "A", name: "صنف", itemStatus: "يحتاج صيانة", initialStock: 2, currentStock: 5 }],
       [{ itemCode: "A", quantity: 4 }],
       [{ itemCode: "A", quantity: 1 }],
       [{ itemCode: "A", quantity: 9, transferType: "تحويل" }],
@@ -25,6 +25,12 @@ describe("stock variance report", () => {
     expect(row.net).toBe(5);
     expect(row.returns).toBe(0);
     expect(row.status).toBe("متطابق");
+    expect(row.itemStatus).toBe("يحتاج صيانة");
+  });
+
+  it("defaults missing item status to new", () => {
+    const [row] = buildStockVarianceRows([{ code: "A", name: "صنف" }], [], [], []);
+    expect(row.itemStatus).toBe("جديد");
   });
 
   it("summarizes matched and unmatched rows", () => {
