@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, getItemCardPackagingCardVisibility, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
+import { calculateInventoryPackaging, calculateItemCardPackaging, filterInventoryExportRows, getInventoryItemStatusLabel, getItemCardPackagingCardVisibility, isLotusReturnsWarehouse, packagingQuantityBaseToInput, packagingQuantityInputToBase, sortInventoryRowsByCategory, summarizeInventoryBalanceTotals, type InventoryExportItem } from "./inventoryExport";
 
 const row = (code: string, name: string, category?: string): InventoryExportItem => ({
   code, name, category: category ?? "", unit: "قطعة", currentStock: 1, reorderLevel: 0, unitPrice: 1,
+});
+
+describe("getInventoryItemStatusLabel", () => {
+  it("keeps the saved item status", () => {
+    expect(getInventoryItemStatusLabel("يحتاج صيانة")).toBe("يحتاج صيانة");
+    expect(getInventoryItemStatusLabel("حالة مخصصة")).toBe("حالة مخصصة");
+  });
+
+  it("maps old return records to the shared status when no distinct status was saved", () => {
+    expect(getInventoryItemStatusLabel("جديد", "used_return")).toBe("مستعمل / مرتجع قديم");
+    expect(getInventoryItemStatusLabel(null, "used_return")).toBe("مستعمل / مرتجع قديم");
+    expect(getInventoryItemStatusLabel("مستعمل", "used_return")).toBe("مستعمل");
+    expect(getInventoryItemStatusLabel(null, null)).toBe("جديد");
+  });
 });
 
 describe("sortInventoryRowsByCategory", () => {

@@ -24,6 +24,13 @@ export type InventoryExportItem = {
 
 export const USED_RETURN_CONDITION_LABEL = "مستعمل / مرتجع قديم";
 
+export function getInventoryItemStatusLabel(itemStatus?: string | null, condition?: InventoryExportItem["condition"]) {
+  const status = String(itemStatus ?? "").trim();
+  if (status && !(status === "جديد" && condition === "used_return")) return status;
+  if (condition === "used_return") return USED_RETURN_CONDITION_LABEL;
+  return status || "جديد";
+}
+
 export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "currentStock" | "unit" | "tilesPerCarton" | "quantityPerCarton" | "palletAreaM2" | "areaPerCarton" | "cartonsPerPallet">) {
   const stock = Number(item.currentStock ?? 0);
   const tilesPerCarton = Number(item.tilesPerCarton ?? 0);
