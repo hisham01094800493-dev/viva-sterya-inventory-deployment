@@ -1063,6 +1063,27 @@ export async function listCustomersWithProjectActivity(
     .map(row => ({ ...row, activeProjectMovementCount: activity.get(row.id) ?? 0, hasActivityInActiveProject: (activity.get(row.id) ?? 0) > 0 }));
 }
 
+function isMissingPartyProjectLinksTable(error: unknown, tableName: string) {
+  const seen = new Set<object>();
+  let current: unknown = error;
+  const messages: string[] = [];
+  const codes: string[] = [];
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const record = current as Record<string, unknown>;
+    if (typeof record.code === "string") codes.push(record.code);
+    if (typeof record.message === "string") messages.push(record.message);
+    if (typeof record.sqlMessage === "string") messages.push(record.sqlMessage);
+    current = record.cause;
+  }
+  const text = messages.join(" ").toLowerCase();
+  const tableMentioned = text.includes(tableName.toLowerCase());
+  return tableMentioned && (
+    codes.includes("ER_NO_SUCH_TABLE") ||
+    /table .+ doesn't exist|table .+ does not exist|unknown table/.test(text)
+  );
+}
+
 export async function deleteCustomer(id: number, projectId: number | null | undefined) {
   const db = await requireDb();
   if (projectId == null) throw new InventoryError("BAD_REQUEST", "يجب اختيار مشروع قبل حذف العميل أو الجهة");
@@ -1071,9 +1092,27 @@ export async function deleteCustomer(id: number, projectId: number | null | unde
   const [disb, transfer, projectLink] = await Promise.all([
     db.select({ id: disbursements.id }).from(disbursements).where(and(eq(disbursements.customerId, id), eq(disbursements.projectId, projectId))).limit(1),
     db.select({ id: transfers.id }).from(transfers).where(and(eq(transfers.projectId, projectId), or(eq(transfers.fromCustomerId, id), eq(transfers.toCustomerId, id)))).limit(1),
-    db.select({ projectId: customerProjects.projectId }).from(customerProjects).where(and(eq(customerProjects.customerId, id), eq(customerProjects.projectId, projectId))).limit(1),
+    db.select({ projectId: customerProjects.projectId }).from(customerProjects).where(and(eq(customerProjects.customerId, id), eq(customerProjects.projectId, projectId))).limit(1).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "customer_projects")) return [];
+      throw error;
+    }),
   ]);
   if (disb[0] || transfer[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف العميل لأنه مرتبط بأذونات أو تحويلات في هذا المشروع");
+  if (!projectLink[0]) {
+    const [allDisbursements, allTransfers] = await Promise.all([
+      db.select({ id: disbursements.id }).from(disbursements).where(eq(disbursements.customerId, id)).limit(1),
+      db.select({ id: transfers.id }).from(transfers).where(or(eq(transfers.fromCustomerId, id), eq(transfers.toCustomerId, id))).limit(1),
+    ]);
+    if (allDisbursements[0] || allTransfers[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف العميل لأنه مرتبط بأذونات أو تحويلات محفوظة");
+    const missingLinksTable = await db.select({ projectId: customerProjects.projectId }).from(customerProjects).where(eq(customerProjects.customerId, id)).limit(1).then(() => false).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "customer_projects")) return true;
+      throw error;
+    });
+    if (missingLinksTable) {
+      await db.delete(customers).where(eq(customers.id, id));
+      return row;
+    }
+  }
   if (!projectLink[0]) throw new InventoryError("NOT_FOUND", "العميل أو الجهة غير موجود في المشروع الحالي");
   await db.delete(customerProjects).where(and(eq(customerProjects.customerId, id), eq(customerProjects.projectId, projectId)));
   const [otherProjects, allDisbursements, allTransfers] = await Promise.all([
@@ -1141,7 +1180,10 @@ export async function updateCustomer(input: {
   const db = await requireDb();
   if (input.projectId == null) throw new InventoryError("BAD_REQUEST", "يجب اختيار مشروع قبل تعديل العميل أو الجهة");
   const [projectLink, projectDisbursement, projectTransfer] = await Promise.all([
-    db.select({ projectId: customerProjects.projectId }).from(customerProjects).where(and(eq(customerProjects.customerId, input.id), eq(customerProjects.projectId, input.projectId))).limit(1),
+    db.select({ projectId: customerProjects.projectId }).from(customerProjects).where(and(eq(customerProjects.customerId, input.id), eq(customerProjects.projectId, input.projectId))).limit(1).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "customer_projects")) return [];
+      throw error;
+    }),
     db.select({ id: disbursements.id }).from(disbursements).where(and(eq(disbursements.customerId, input.id), eq(disbursements.projectId, input.projectId))).limit(1),
     db.select({ id: transfers.id }).from(transfers).where(and(eq(transfers.projectId, input.projectId), or(eq(transfers.fromCustomerId, input.id), eq(transfers.toCustomerId, input.id)))).limit(1),
   ]);
@@ -1221,9 +1263,24 @@ export async function deleteSupplier(id: number, projectId: number | null | unde
   if (!row) throw new InventoryError("NOT_FOUND", "المورد غير موجود");
   const [projectAddition, projectLink] = await Promise.all([
     db.select({ id: additions.id }).from(additions).where(and(eq(additions.supplierId, id), eq(additions.projectId, projectId))).limit(1),
-    db.select({ projectId: supplierProjects.projectId }).from(supplierProjects).where(and(eq(supplierProjects.supplierId, id), eq(supplierProjects.projectId, projectId))).limit(1),
+    db.select({ projectId: supplierProjects.projectId }).from(supplierProjects).where(and(eq(supplierProjects.supplierId, id), eq(supplierProjects.projectId, projectId))).limit(1).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "supplier_projects")) return [];
+      throw error;
+    }),
   ]);
   if (projectAddition[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف المورد لأنه مرتبط بأذونات إضافة في هذا المشروع");
+  if (!projectLink[0]) {
+    const allAdditions = await db.select({ id: additions.id }).from(additions).where(eq(additions.supplierId, id)).limit(1);
+    if (allAdditions[0]) throw new InventoryError("CONFLICT", "لا يمكن حذف المورد لأنه مرتبط بإضافات محفوظة");
+    const missingLinksTable = await db.select({ projectId: supplierProjects.projectId }).from(supplierProjects).where(eq(supplierProjects.supplierId, id)).limit(1).then(() => false).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "supplier_projects")) return true;
+      throw error;
+    });
+    if (missingLinksTable) {
+      await db.delete(suppliers).where(eq(suppliers.id, id));
+      return row;
+    }
+  }
   if (!projectLink[0]) throw new InventoryError("NOT_FOUND", "المورد غير موجود في المشروع الحالي");
   await db.delete(supplierProjects).where(and(eq(supplierProjects.supplierId, id), eq(supplierProjects.projectId, projectId)));
   const [otherProjects, allAdditions] = await Promise.all([
@@ -1286,7 +1343,10 @@ export async function updateSupplier(input: {
   const db = await requireDb();
   if (input.projectId == null) throw new InventoryError("BAD_REQUEST", "يجب اختيار مشروع قبل تعديل المورد");
   const [projectLink, projectAddition] = await Promise.all([
-    db.select({ projectId: supplierProjects.projectId }).from(supplierProjects).where(and(eq(supplierProjects.supplierId, input.id), eq(supplierProjects.projectId, input.projectId))).limit(1),
+    db.select({ projectId: supplierProjects.projectId }).from(supplierProjects).where(and(eq(supplierProjects.supplierId, input.id), eq(supplierProjects.projectId, input.projectId))).limit(1).catch(error => {
+      if (isMissingPartyProjectLinksTable(error, "supplier_projects")) return [];
+      throw error;
+    }),
     db.select({ id: additions.id }).from(additions).where(and(eq(additions.supplierId, input.id), eq(additions.projectId, input.projectId))).limit(1),
   ]);
   if (!projectLink[0] && !projectAddition[0]) throw new InventoryError("NOT_FOUND", "المورد غير موجود في المشروع الحالي");
