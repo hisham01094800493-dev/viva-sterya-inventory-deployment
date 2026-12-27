@@ -4,11 +4,9 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { checkDatabaseReadiness, getPool } from "../db";
+import { checkDatabaseReadiness } from "../db";
 import { registerMigrationImportRoutes } from "../migrationImport";
 import { createBackupRestoreVerificationHandler, createCronJobDailyReportHandler, createDailyReportHeartbeatHandler, createDailyReportStatusHandler, createInventoryReportHandler, createMonthlyBackupHandler } from "../scheduled";
-
-let temporaryDatabaseNameDiagnosticLogged = false;
 
 export async function createVercelApp() {
   const app = express();
@@ -50,13 +48,6 @@ export async function createVercelApp() {
   app.get(["/ready", "/api/ready"], async (_req, res) => {
     try {
       await checkDatabaseReadiness();
-      if (!temporaryDatabaseNameDiagnosticLogged) {
-        const pool = await getPool();
-        const [rows] = await pool.query("SELECT DATABASE() AS activeDatabase");
-        const activeDatabase = (rows as Array<{ activeDatabase?: string | null }>)[0]?.activeDatabase;
-        console.info("[TEMP_DB_NAME_DIAGNOSTIC]", activeDatabase ?? "unknown");
-        temporaryDatabaseNameDiagnosticLogged = true;
-      }
       return res.status(200).json({ status: "ready", database: "ok" });
     } catch {
       return res.status(503).json({ status: "not_ready", database: "unavailable" });
