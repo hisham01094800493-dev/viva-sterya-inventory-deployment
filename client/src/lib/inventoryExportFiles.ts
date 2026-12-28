@@ -992,6 +992,40 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
 
 export async function downloadItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; fileName?: string } = {}) { const doc = await buildItemCardPdf(card, options); savePdfFile(doc, options.fileName ?? `smart-inventory-item-card-${card.item.code}.pdf`); }
 
+export function sanitizeExportFileName(name: string, fallback = "file") {
+  const cleaned = String(name ?? "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/g, "");
+  const safe = cleaned || fallback;
+  return safe.length > 120 ? safe.slice(0, 120).trim() : safe;
+}
+
+export function buildItemCardExportFileName(card: Pick<ItemCardPdfData, "item">, usedNames?: Set<string>) {
+  const code = sanitizeExportFileName(String(card.item.code ?? "بدون-كود"), "بدون-كود");
+  const name = sanitizeExportFileName(String(card.item.name ?? "صنف"), "صنف");
+  const base = `${code}-${name}.pdf`;
+  if (!usedNames) return base;
+  let candidate = base;
+  let i = 2;
+  while (usedNames.has(candidate.toLowerCase())) {
+    candidate = `${code}-${name}-${i}.pdf`;
+    i += 1;
+  }
+  usedNames.add(candidate.toLowerCase());
+  return candidate;
+}
+
+export function buildWarehouseCardsZipFileName(warehouseName: string) {
+  return `${sanitizeExportFileName(`كروت صنف ${warehouseName || "مخزن"}`, "كروت-صنف-مخزن")}.zip`;
+}
+
+export async function buildItemCardPdfBlob(card: ItemCardPdfData, options: Parameters<typeof buildItemCardPdf>[1] = {}) {
+  const doc = await buildItemCardPdf(card, options);
+  return doc.output("blob") as Blob;
+}
+
 export async function buildMainWarehousePdf(cards: ItemCardPdfData[], options: { logo?: string | null; date?: Date; warehouseName?: string; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean } = {}) {
   const { jsPDF, autoTable } = await loadPdfTools();
   const doc = await configureArabicPdf(new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" }));
