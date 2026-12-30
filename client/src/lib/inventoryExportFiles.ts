@@ -855,13 +855,21 @@ async function renderItemCardOnDoc(doc: jsPDF, autoTable: Awaited<ReturnType<typ
   }
 
   // بيانات الصنف مختصرة وبدون سعر الوحدة حسب طلب المستخدم.
+  const allMovementRows = buildItemCardMovementRows(card);
+  const hasTransactions = allMovementRows.length > 1;
+  const computedCurrentStock = allMovementRows.at(-1)?.runningStock;
+  const rawCurrentStock = card.item.currentStock;
+  const resolvedCurrentStock =
+    rawCurrentStock != null && Number.isFinite(Number(rawCurrentStock)) && (Number(rawCurrentStock) !== 0 || !hasTransactions || !computedCurrentStock)
+      ? Number(rawCurrentStock)
+      : Number(computedCurrentStock ?? card.item.initialStock ?? 0);
   const itemInfoRows = [
     [shapeArabic(doc, "اسم الصنف"), shapeArabic(doc, String(card.item.name ?? "—"))],
     [shapeArabic(doc, "الكود"), isolatePdfLatinRuns(String(card.item.code ?? "—"))],
     [shapeArabic(doc, "التصنيف"), shapeArabic(doc, String(card.item.category ?? "—"))],
     [shapeArabic(doc, "الوحدة"), shapeArabic(doc, String(card.item.unit ?? "—"))],
     [shapeArabic(doc, "الرصيد الأولي"), formatQuantity(card.item.initialStock ?? 0)],
-    [shapeArabic(doc, "الرصيد الحالي"), formatQuantity(card.item.currentStock ?? 0)],
+    [shapeArabic(doc, "الرصيد الحالي"), formatQuantity(resolvedCurrentStock)],
   ];
   autoTable(doc, {
     startY: 78,
@@ -875,7 +883,7 @@ async function renderItemCardOnDoc(doc: jsPDF, autoTable: Awaited<ReturnType<typ
     willDrawPage: data => { if (data.pageNumber > 1) drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat); },
   });
 
-  const packagingSummary = calculateItemCardPackaging(card.item);
+  const packagingSummary = calculateItemCardPackaging({ ...card.item, currentStock: resolvedCurrentStock });
   const packagingTableBottomY = Number((doc as any).lastAutoTable?.finalY ?? 150);
   const packagingCardsY = packagingTableBottomY + 8;
   const packagingCardHeight = 46;
@@ -939,7 +947,7 @@ async function renderItemCardOnDoc(doc: jsPDF, autoTable: Awaited<ReturnType<typ
   // التقرير المطبوع يحتفظ فقط بأعمدة الحركة المطلوبة، بدون سعر الوحدة أو إجمالي السعر.
   const columns = ["date", "detail", "purpose", ...(options.includePermitColumn ? ["permitNumber"] : []), "movement", "openingStock", "addition", "returned", "disbursement", "runningStock"] as const;
   const totals = { addition: rows.reduce((sum, row) => sum + row.addition, 0), returned: rows.reduce((sum, row) => sum + row.returned, 0), disbursement: rows.reduce((sum, row) => sum + row.disbursement, 0) };
-  const finalStock = Number(card.item.currentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0);
+  const finalStock = Number(resolvedCurrentStock ?? rows.at(-1)?.runningStock ?? card.item.initialStock ?? 0);
   const totalRow = { date: "", rawDate: "", detail: "الإجمالي", movement: "", openingStock: null, addition: Number(totals.addition.toFixed(3)), returned: Number(totals.returned.toFixed(3)), disbursement: Number(totals.disbursement.toFixed(3)), runningStock: Number(finalStock.toFixed(3)), unitPrice: 0, totalValue: 0, permitNumber: "" } as unknown as ItemCardMovementPdfRow;
   const columnLabels: Record<typeof columns[number], string> = { date: "التاريخ", detail: "البيان", purpose: "اللُّزوم", permitNumber: "رقم الإذن", movement: "الحركة", openingStock: "الرصيد الأول", addition: "الإضافة", returned: "المرتجع", disbursement: "الصرف", runningStock: "الرصيد الإجمالي" };
   const visualColumns = [...columns].reverse();
