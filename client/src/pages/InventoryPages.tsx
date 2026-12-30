@@ -465,7 +465,7 @@ export function ItemsPage() {
   const [historyItemId, setHistoryItemId] = useState<number>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [bulkZipOpen, setBulkZipOpen] = useState(false);
-  const [bulkZipProgress, setBulkZipProgress] = useState<{ phase: "loading" | "building" | "zipping" | "done" | "error" | "cancelled"; done: number; total: number; current: string; errors: string[] }>({ phase: "loading", done: 0, total: 0, current: "", errors: [] });
+  const [bulkZipProgress, setBulkZipProgress] = useState<{ phase: "idle" | "loading" | "building" | "zipping" | "done" | "error" | "cancelled"; done: number; total: number; current: string; errors: string[] }>({ phase: "idle", done: 0, total: 0, current: "", errors: [] });
   const bulkZipCancelRef = useRef(false);
   const [inventoryPdfPreviewUrl, setInventoryPdfPreviewUrl] = useState<string | null>(null);
   const [inventoryPdfBuilding, setInventoryPdfBuilding] = useState(false);
@@ -577,7 +577,7 @@ export function ItemsPage() {
         return;
       }
       setBulkZipProgress({ phase: "loading", done: 0, total: matchedIds.length, current: "جاري تحميل بيانات الكروت...", errors: [] });
-      const filteredWarehouseIds = new Set(filteredItems.map((row: any) => Number(row.warehouseId)).filter(id => Number.isFinite(id) && id > 0)); const targetWarehouses = !selectedWarehouse && filteredWarehouseIds.size ? warehousesToExport.filter(warehouse => filteredWarehouseIds.has(Number(warehouse.id))) : warehousesToExport; const warehouseFetchResults = await Promise.allSettled(targetWarehouses.map(warehouse => utils.items.warehouseCards.fetch({ warehouseId: warehouse.id }))); const warehouseFetchErrors: string[] = []; const allCards: ItemCardPdfData[] = []; warehouseFetchResults.forEach((result, index) => { if (result.status === "fulfilled") { allCards.push(...(result.value as ItemCardPdfData[])); } else { const wh = targetWarehouses[index]; warehouseFetchErrors.push(`${wh?.name ?? wh?.id}: ${result.reason?.message || "تعذر تحميل كروت المخزن"}`); } });
+      const filteredWarehouseIds = new Set(filteredItems.map((row: any) => Number(row.warehouseId)).filter(id => Number.isFinite(id) && id > 0)); const targetWarehouses = !selectedWarehouse && filteredWarehouseIds.size ? warehousesToExport.filter(warehouse => filteredWarehouseIds.has(Number(warehouse.id))) : warehousesToExport; const warehouseFetchResults = await Promise.allSettled(targetWarehouses.map(warehouse => utils.items.warehouseCards.fetch({ warehouseId: warehouse.id }))); const warehouseFetchErrors: string[] = []; const allCards: ItemCardPdfData[] = []; warehouseFetchResults.forEach((result, index) => { if (result.status === "fulfilled") { allCards.push(...(result.value as unknown as ItemCardPdfData[])); } else { const wh = targetWarehouses[index]; warehouseFetchErrors.push(`${wh?.name ?? wh?.id}: ${result.reason?.message || "تعذر تحميل كروت المخزن"}`); } });
       if (bulkZipCancelRef.current) { setBulkZipProgress({ phase: "cancelled", done: 0, total: matchedIds.length, current: "", errors: [] }); return; }
       const cardByItemId = new Map<number, ItemCardPdfData>();
       for (const card of allCards) {
