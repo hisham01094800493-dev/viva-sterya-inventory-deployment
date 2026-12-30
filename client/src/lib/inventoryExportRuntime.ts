@@ -6,12 +6,18 @@ export type DownloadRuntime = {
 
 const browserDownloadRuntime: DownloadRuntime = {
   createObjectURL: blob => URL.createObjectURL(blob),
-  revokeObjectURL: url => URL.revokeObjectURL(url),
+  revokeObjectURL: url => {
+    window.setTimeout(() =>  URL.revokeObjectURL(url), 1000);
+  },
+  
   click: (url, filename) => {
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = filename;
+anchor.rel = "noopener";
+document.body.appendChild(anchor);
     anchor.click();
+    anchor.remove();
   },
 };
 
