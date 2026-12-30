@@ -838,7 +838,7 @@ export function buildItemCardMovementRows(card: ItemCardPdfData): ItemCardMoveme
   })];
 }
 
-async function renderItemCardOnDoc(doc: any, autoTable: any, card: ItemCardPdfData, resolvedLogo: string | null, options: Parameters<typeof buildItemCardPdf>[1] = {}) {
+async function renderItemCardOnDoc(doc: jsPDF, autoTable: Awaited<ReturnType<typeof loadPdfTools>>["autoTable"], card: ItemCardPdfData, resolvedLogo: string | null, options: Parameters<typeof buildItemCardPdf>[1] = {}) {
   const itemImageAsset = await fetchImageAsset(card.item.imageUrl);
   const watermarkLogo = options.watermarkEnabled === false ? null : resolvedLogo;
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
