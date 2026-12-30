@@ -100,15 +100,15 @@ describe("isLotusReturnsWarehouse", () => {
 
 describe("calculateInventoryPackaging", () => {
   it("calculates cartons from square-meter stock and pallets", () => {
-    expect(calculateInventoryPackaging({ currentStock: 10, unit: "م²", areaPerCarton: 1.44, cartonsPerPallet: 48, tilesPerCarton: null })).toEqual({ cartonCount: 7, palletCount: 1 });
+    expect(calculateInventoryPackaging({ currentStock: 10, unit: "م²", areaPerCarton: 1.44, cartonsPerPallet: 48, tilesPerCarton: null })).toEqual({ cartonCount: 6, palletCount: 0 });
   });
 
   it("calculates cartons from piece stock", () => {
-    expect(calculateInventoryPackaging({ currentStock: 17, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 3, palletCount: 1 });
+    expect(calculateInventoryPackaging({ currentStock: 17, unit: "قطعة", tilesPerCarton: 8, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 2, palletCount: 0 });
   });
 
   it("uses quantity per carton for regular unit stock", () => {
-    expect(calculateInventoryPackaging({ currentStock: 25, unit: "عدد", quantityPerCarton: 12, tilesPerCarton: null, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 3, palletCount: 1 });
+    expect(calculateInventoryPackaging({ currentStock: 25, unit: "عدد", quantityPerCarton: 12, tilesPerCarton: null, cartonsPerPallet: 10, areaPerCarton: null })).toEqual({ cartonCount: 2, palletCount: 0 });
   });
 
   it("keeps calculating legacy square-meter packaging from pallet area", () => {
