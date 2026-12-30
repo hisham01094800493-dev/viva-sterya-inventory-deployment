@@ -838,12 +838,8 @@ export function buildItemCardMovementRows(card: ItemCardPdfData): ItemCardMoveme
   })];
 }
 
-export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean; showBlankWritingRows?: boolean } = {}) {
-  const { jsPDF, autoTable } = await loadPdfTools();
-  // كارت الصنف مخصص للطباعة بالطول؛ هذا يوفر عرضًا أفضل للبيان واللزوم.
-  const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
+async function renderItemCardOnDoc(doc: any, autoTable: any, card: ItemCardPdfData, resolvedLogo: string | null, options: Parameters<typeof buildItemCardPdf>[1] = {}) {
   const itemImageAsset = await fetchImageAsset(card.item.imageUrl);
-  const resolvedLogo = await resolveLogo(options.logo);
   const watermarkLogo = options.watermarkEnabled === false ? null : resolvedLogo;
   drawPdfWatermark(doc, watermarkLogo, options.watermarkOpacity, options.watermarkScale, options.watermarkPosition, options.watermarkRepeat);
   logoAndDate(doc, `كارت صنف تفصيلي - ${card.item.name}`, resolvedLogo, options.date);
@@ -987,6 +983,14 @@ export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: 
       });
     }
   }
+}
+
+export async function buildItemCardPdf(card: ItemCardPdfData, options: { logo?: string | null; date?: Date; watermarkOpacity?: number; watermarkScale?: number; watermarkPosition?: "center" | "top" | "bottom"; watermarkRepeat?: boolean; watermarkEnabled?: boolean; movementFilter?: "all" | "إضافة" | "صرف" | "مرتجع" | "تحويل"; includePermitColumn?: boolean; includeUnitPrice?: boolean; includeTotalValue?: boolean; includeTotalsRow?: boolean; showBlankWritingRows?: boolean } = {}) {
+  const { jsPDF, autoTable } = await loadPdfTools();
+  // كارت الصنف مخصص للطباعة بالطول؛ هذا يوفر عرضًا أفضل للبيان واللزوم.
+  const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
+  const resolvedLogo = await resolveLogo(options.logo);
+  await renderItemCardOnDoc(doc, autoTable, card, resolvedLogo, options);
   return finalizeReportPdf(doc, `كارت صنف تفصيلي - ${card.item.name}`, options.date);
 }
 
@@ -1015,6 +1019,40 @@ export function buildItemCardExportFileName(card: Pick<ItemCardPdfData, "item">,
   }
   usedNames.add(candidate.toLowerCase());
   return candidate;
+}
+
+export function buildWarehouseCardsPdfFileName(warehouseName: string) {
+  return `${sanitizeExportFileName(`كروت أصناف ${warehouseName || "مخزن"}`, "كروت-أصناف-مخزن")}.pdf`;
+}
+
+export async function buildCombinedItemCardsPdfBlob(cards: ItemCardPdfData[], options: Parameters<typeof buildItemCardPdf>[1] & { title?: string } = {}, callbacks: { onProgress?: (progress: { done: number; total: number; current: string; errors: string[] }) => void; shouldCancel?: () => boolean } = {}) {
+  const { jsPDF, autoTable } = await loadPdfTools();
+  const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
+  const resolvedLogo = await resolveLogo(options.logo);
+  const safeCards = Array.isArray(cards) ? cards : [];
+  const errors: string[] = [];
+  let exportedCount = 0;
+  for (let index = 0; index < safeCards.length; index += 1) {
+    if (callbacks.shouldCancel?.()) {
+      return { blob: null, exportedCount, errors, cancelled: true };
+    }
+    const card = safeCards[index];
+    const current = String(card?.item?.name ?? card?.item?.code ?? "");
+    try {
+      if (exportedCount > 0) doc.addPage();
+      await renderItemCardOnDoc(doc, autoTable, card, resolvedLogo, options);
+      exportedCount += 1;
+    } catch (error) {
+      errors.push(`${current || "صنف"}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    callbacks.onProgress?.({ done: index + 1, total: safeCards.length, current, errors: [...errors] });
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+  }
+  if (exportedCount === 0) {
+    return { blob: null, exportedCount: 0, errors, cancelled: false };
+  }
+  finalizeReportPdf(doc, options.title || "كروت أصناف المخزن", options.date);
+  return { blob: doc.output("blob") as Blob, exportedCount, errors, cancelled: false };
 }
 
 export function buildWarehouseCardsZipFileName(warehouseName: string) {
