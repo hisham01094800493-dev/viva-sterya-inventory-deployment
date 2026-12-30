@@ -112,7 +112,7 @@ export default function InventoryAuditPage() {
   const [pdfColumns, setPdfColumns] = useState<PdfColumnKey[]>(pdfColumnOptions.map(column => column.key));
   const [expandedWarehouses, setExpandedWarehouses] = useState<Set<number>>(() => new Set());
   const [quickMode, setQuickMode] = useState(false);
-  const [quickWarehouseId, setQuickWarehouseId] = useState<number | null>(null);
+  const [quickWarehouseId, setQuickWarehouseId] = useState<number | "all" | null>(null);
   const [quickSearch, setQuickSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState<QuickAuditFilter>("all");
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -141,14 +141,14 @@ export default function InventoryAuditPage() {
     [nonEmptyWarehouses, audit.data?.warehouses],
   );
   const activeQuickWarehouse = useMemo(
-    () => quickWarehouses.find(warehouse => Number(warehouse.id) === Number(quickWarehouseId)) ?? null,
+    () => (quickWarehouseId === "all" ? null : quickWarehouses.find(warehouse => Number(warehouse.id) === Number(quickWarehouseId)) ?? null),
     [quickWarehouses, quickWarehouseId],
   );
   const quickStorageKey = quickWarehouseId !== null ? `viva-quick-audit-v1:${activeProjectId ?? "global"}:${quickWarehouseId}` : null;
 
   useEffect(() => {
     if (!quickMode && quickWarehouseId !== null) return; if (!quickWarehouses.length) return;
-    if (quickWarehouseId !== null && quickWarehouses.some(warehouse => Number(warehouse.id) === Number(quickWarehouseId))) return;
+    if (quickWarehouseId === "all") return; if (quickWarehouseId !== null && quickWarehouses.some(warehouse => Number(warehouse.id) === Number(quickWarehouseId))) return;
     if (selectedWarehouseId !== null && quickWarehouses.some(warehouse => warehouse.id === selectedWarehouseId)) {
       setQuickWarehouseId(selectedWarehouseId);
       return;
@@ -183,7 +183,7 @@ export default function InventoryAuditPage() {
   const quickItems = useMemo(() => {
     if (quickWarehouseId === null) return [];
     return (audit.data?.rows ?? []).map(row => {
-      const bookStock = row.warehouseBalances.find(balance => Number(balance.warehouseId) === Number(quickWarehouseId))?.currentStock ?? 0;
+      const bookStock = quickWarehouseId === "all" ? Number(row.warehouseBalances.reduce((sum, balance) => sum + Number(balance.currentStock ?? 0), 0).toFixed(3)) : Number(row.warehouseBalances.find(balance => Number(balance.warehouseId) === Number(quickWarehouseId))?.currentStock ?? 0);
       const entry = quickEntries[row.id] ?? { actual: "", note: "" };
       const trimmed = entry.actual.trim();
       const parsed = trimmed === "" ? null : Number(trimmed);
@@ -289,7 +289,7 @@ export default function InventoryAuditPage() {
       toast.error("تعذر فتح نافذة الطباعة — يرجى السماح بالنوافذ المنبثقة لهذا الموقع");
       return;
     }
-    const warehouseName = activeQuickWarehouse?.name ?? "المخزن المحدد";
+    const warehouseName = quickWarehouseId === "all" ? "كل المخازن" : (activeQuickWarehouse?.name ?? "المخزن المحدد");
     const projectName = activeProjectState.resolved.project?.name ?? "";
     const dateText = new Date().toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" });
     const rowsHtml = countedItems
@@ -498,10 +498,10 @@ export default function InventoryAuditPage() {
             <select
               id="quick-audit-warehouse"
               value={quickWarehouseId ?? ""}
-              onChange={event => setQuickWarehouseId(event.target.value ? Number(event.target.value) : null)}
+              onChange={event => setQuickWarehouseId(event.target.value === "all" ? "all" : event.target.value ? Number(event.target.value) : null)}
               className="h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-sm font-bold text-[#102a43] outline-none focus:border-[#0d806c] focus:ring-2 focus:ring-[#0d806c]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
-              {quickWarehouses.length === 0 ? <option value="">لا توجد مخازن متاحة</option> : null}
+              <option value="all">كل المخازن (إجمالي الشركة)</option> {quickWarehouses.length === 0 ? <option value="">لا توجد مخازن متاحة</option> : null}
               {quickWarehouses.map(warehouse => (
                 <option key={warehouse.id} value={warehouse.id}>
                   {warehouse.name}
@@ -569,7 +569,7 @@ export default function InventoryAuditPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0d806c]/30 bg-[#e8f7f6] px-3 py-1.5 text-xs font-black text-[#0d4f62] dark:border-teal-500/40 dark:bg-teal-950/40 dark:text-teal-300"><Warehouse className="h-3.5 w-3.5" /><span>{activeQuickWarehouse ? `المخزن النشط: ${activeQuickWarehouse.name}` : "لم يُختر مخزن"}</span></div> {quickFilterOptions.map(option => {
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0d806c]/30 bg-[#e8f7f6] px-3 py-1.5 text-xs font-black text-[#0d4f62] dark:border-teal-500/40 dark:bg-teal-950/40 dark:text-teal-300"><Warehouse className="h-3.5 w-3.5" /><span>{quickWarehouseId === "all" ? "المخزن النشط: كل المخازن" : activeQuickWarehouse ? `المخزن النشط: ${activeQuickWarehouse.name}` : "لم يُختر مخزن"}</span></div> {quickFilterOptions.map(option => {
             const active = quickFilter === option.key;
             return (
               <button
