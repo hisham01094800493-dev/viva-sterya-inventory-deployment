@@ -1,5 +1,6 @@
 import DashboardLayout from "@/components/DashboardLayout";
 import BarcodeScanner from "@/components/BarcodeScanner";
+import MonthlyAuditSnapshots from "@/components/MonthlyAuditSnapshots";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +18,7 @@ import {
   Download,
   FileText,
   Loader2,
+  Lock,
   PackageCheck,
   Printer,
   RefreshCcw,
@@ -112,6 +114,7 @@ export default function InventoryAuditPage() {
   const [pdfColumns, setPdfColumns] = useState<PdfColumnKey[]>(pdfColumnOptions.map(column => column.key));
   const [expandedWarehouses, setExpandedWarehouses] = useState<Set<number>>(() => new Set());
   const [quickMode, setQuickMode] = useState(false);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [quickWarehouseId, setQuickWarehouseId] = useState<number | "all" | null>(null);
   const [quickSearch, setQuickSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState<QuickAuditFilter>("all");
@@ -463,7 +466,24 @@ export default function InventoryAuditPage() {
   const printReport = () => { iframeRef.current?.contentWindow?.focus(); iframeRef.current?.contentWindow?.print(); };
 
   return <DashboardLayout><div className="inventory-audit-page mx-auto w-full min-w-0 max-w-[1500px] space-y-6">
-    <section className="flex flex-col justify-between gap-4 rounded-[1.5rem] border border-[#dce7ee] bg-white p-5 shadow-[0_18px_50px_rgba(18,44,84,0.06)] dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-end"><div><p className="mb-2 text-[10px] font-black uppercase tracking-[0.27em] text-[#d08a3b]">COMPANY INVENTORY AUDIT</p><h2 className="text-3xl font-black tracking-tight text-[#102a43] dark:text-slate-100">تقرير الجرد الشامل</h2><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-500 dark:text-slate-400">يعرض الرصيد الفعلي لكل صنف موزعًا على المخزن الرئيسي والفروع ومخزن الهالك، مع إجمالي الشركة.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant={quickMode ? "default" : "outline"} onClick={() => setQuickMode(current => !current)} className={quickMode ? "rounded-xl bg-[#0d806c] text-white hover:bg-[#0a6b5a]" : "rounded-xl border-[#0d806c]/40 text-[#0d4f62] hover:bg-[#e8f7f6] dark:border-teal-500/40 dark:text-teal-300 dark:hover:bg-teal-950/40"}><ClipboardCheck className="ml-2 h-4 w-4" />الجرد السريع (موبايل)</Button><Button type="button" variant="outline" onClick={() => setLocation("/warehouses")} className="rounded-xl"><ArrowRight className="ml-2 h-4 w-4" />المخازن</Button><Button type="button" variant="outline" onClick={() => void audit.refetch()} disabled={audit.isFetching} className="rounded-xl"><RefreshCcw className={`ml-2 h-4 w-4 ${audit.isFetching ? "animate-spin" : ""}`} />تحديث</Button><Button type="button" onClick={() => setPreviewOpen(true)} disabled={!audit.data || audit.isFetching} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><FileText className="ml-2 h-4 w-4" />معاينة وتصدير PDF</Button></div></section>
+    <section className="flex flex-col justify-between gap-4 rounded-[1.5rem] border border-[#dce7ee] bg-white p-5 shadow-[0_18px_50px_rgba(18,44,84,0.06)] dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-end"><div><p className="mb-2 text-[10px] font-black uppercase tracking-[0.27em] text-[#d08a3b]">COMPANY INVENTORY AUDIT</p><h2 className="text-3xl font-black tracking-tight text-[#102a43] dark:text-slate-100">تقرير الجرد الشامل</h2><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-500 dark:text-slate-400">يعرض الرصيد الفعلي لكل صنف موزعًا على المخزن الرئيسي والفروع ومخزن الهالك، مع إجمالي الشركة.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant={quickMode ? "default" : "outline"} onClick={() => setQuickMode(current => { const next = !current; if (next) setSnapshotsOpen(false); return next; })} className={quickMode ? "rounded-xl bg-[#0d806c] text-white hover:bg-[#0a6b5a]" : "rounded-xl border-[#0d806c]/40 text-[#0d4f62] hover:bg-[#e8f7f6] dark:border-teal-500/40 dark:text-teal-300 dark:hover:bg-teal-950/40"}><ClipboardCheck className="ml-2 h-4 w-4" />الجرد السريع (موبايل)</Button><Button type="button" variant={snapshotsOpen ? "default" : "outline"} onClick={() => setSnapshotsOpen(current => { const next = !current; if (next) setQuickMode(false); return next; })} className={snapshotsOpen ? "rounded-xl bg-[#0d806c] text-white hover:bg-[#0a6b5a]" : "rounded-xl border-[#0d806c]/40 text-[#0d4f62] hover:bg-[#e8f7f6] dark:border-teal-500/40 dark:text-teal-300 dark:hover:bg-teal-950/40"}><Lock className="ml-2 h-4 w-4" />الإقفال الشهري (لقطات)</Button><Button type="button" variant="outline" onClick={() => setLocation("/warehouses")} className="rounded-xl"><ArrowRight className="ml-2 h-4 w-4" />المخازن</Button><Button type="button" variant="outline" onClick={() => void audit.refetch()} disabled={audit.isFetching} className="rounded-xl"><RefreshCcw className={`ml-2 h-4 w-4 ${audit.isFetching ? "animate-spin" : ""}`} />تحديث</Button><Button type="button" onClick={() => setPreviewOpen(true)} disabled={!audit.data || audit.isFetching} className="rounded-xl bg-[#0d4f62] text-white hover:bg-[#0a4150]"><FileText className="ml-2 h-4 w-4" />معاينة وتصدير PDF</Button></div></section>
+    {snapshotsOpen ? (
+      <MonthlyAuditSnapshots
+        projectId={activeProjectId ?? null}
+        warehouses={(audit.data?.warehouses ?? []).map(w => ({ id: Number(w.id), name: String(w.name ?? "") }))}
+        rows={(audit.data?.rows ?? []).map(row => ({
+          itemId: Number(row.id),
+          code: String(row.code ?? ""),
+          name: String(row.name ?? ""),
+          unit: String(row.unit ?? ""),
+          totalStock: Number(row.totalCurrentStock ?? 0),
+          warehouseBalances: (row.warehouseBalances ?? []).map(b => ({
+            warehouseId: Number(b.warehouseId),
+            currentStock: Number(b.currentStock ?? 0),
+          })),
+        }))}
+      />
+    ) : null}
 
     {quickMode ? (
       <section className="space-y-4 rounded-[1.5rem] border border-[#b9d4d9] bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-5">
