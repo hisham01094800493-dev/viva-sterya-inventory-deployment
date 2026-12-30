@@ -287,7 +287,7 @@ export default function InventoryAuditPage() {
       toast.info("لا توجد أصناف معدودة لطباعة محضر الفروقات بعد");
       return;
     }
-    const popup = window.open("", "_blank", "noopener,noreferrer,width=1024,height=800");
+    const popup = window.open("", "_blank", "width=1024,height=800");
     if (!popup) {
       toast.error("تعذر فتح نافذة الطباعة — يرجى السماح بالنوافذ المنبثقة لهذا الموقع");
       return;
