@@ -577,7 +577,7 @@ export function ItemsPage() {
         return;
       }
       setBulkZipProgress({ phase: "loading", done: 0, total: matchedIds.length, current: "جاري تحميل بيانات الكروت...", errors: [] });
-      const allCards = (await Promise.all(warehousesToExport.map(warehouse => utils.items.warehouseCards.fetch({ warehouseId: warehouse.id })))).flat() as ItemCardPdfData[];
+      const filteredWarehouseIds = new Set(filteredItems.map((row: any) => Number(row.warehouseId)).filter(id => Number.isFinite(id) && id > 0)); const targetWarehouses = !selectedWarehouse && filteredWarehouseIds.size ? warehousesToExport.filter(warehouse => filteredWarehouseIds.has(Number(warehouse.id))) : warehousesToExport; const warehouseFetchResults = await Promise.allSettled(targetWarehouses.map(warehouse => utils.items.warehouseCards.fetch({ warehouseId: warehouse.id }))); const warehouseFetchErrors: string[] = []; const allCards: ItemCardPdfData[] = []; warehouseFetchResults.forEach((result, index) => { if (result.status === "fulfilled") { allCards.push(...(result.value as ItemCardPdfData[])); } else { const wh = targetWarehouses[index]; warehouseFetchErrors.push(`${wh?.name ?? wh?.id}: ${result.reason?.message || "تعذر تحميل كروت المخزن"}`); } });
       if (bulkZipCancelRef.current) { setBulkZipProgress({ phase: "cancelled", done: 0, total: matchedIds.length, current: "", errors: [] }); return; }
       const cardByItemId = new Map<number, ItemCardPdfData>();
       for (const card of allCards) {
@@ -616,7 +616,7 @@ export function ItemsPage() {
       });
       const zip = new JSZip();
       const usedNames = new Set<string>();
-      const errors: string[] = [];
+      const errors: string[] = [...warehouseFetchErrors]; let exportedCount = 0;
       let done = 0;
       setBulkZipProgress({ phase: "building", done: 0, total: cardsToExport.length, current: "", errors: [] });
       for (const card of cardsToExport) {
@@ -627,7 +627,7 @@ export function ItemsPage() {
           let exportCard = filterCardMovements(card);
           if (!canViewInventoryFinancialDetails) exportCard = maskFinancials(exportCard);
           const blob = await buildItemCardPdfBlob(exportCard, { logo, movementFilter: "all", includePermitColumn, includeUnitPrice, includeTotalValue, includeTotalsRow, showBlankWritingRows });
-          zip.file(buildItemCardExportFileName(card, usedNames), await blob.arrayBuffer());
+          zip.file(buildItemCardExportFileName(card, usedNames), await blob.arrayBuffer()); exportedCount += 1;
         } catch (error: any) {
           errors.push(`${label}: ${error?.message || "تعذر تجهيز الكارت"}`);
         }
@@ -635,7 +635,7 @@ export function ItemsPage() {
         if (done % 2 === 0 || done === cardsToExport.length) setBulkZipProgress({ phase: "building", done, total: cardsToExport.length, current: label, errors: [...errors] });
         await new Promise(resolve => window.setTimeout(resolve, 0));
       }
-      if (!usedNames.size) {
+      if (!exportedCount) {
         setBulkZipProgress({ phase: "error", done, total: cardsToExport.length, current: "", errors: errors.length ? errors : ["تعذر تجهيز أي كارت صنف"] });
         toast.error("تعذر تجهيز أي كارت صنف");
         return;
@@ -646,7 +646,7 @@ export function ItemsPage() {
       if (bulkZipCancelRef.current) { setBulkZipProgress({ phase: "cancelled", done, total: cardsToExport.length, current: "", errors: [...errors] }); return; }
       downloadBlobFile(zipBlob, buildWarehouseCardsZipFileName(selectedWarehouse?.name ?? "كل المخازن"));
       setBulkZipProgress({ phase: "done", done, total: cardsToExport.length, current: "", errors: [...errors] });
-      toast.success(errors.length ? `تم تنزيل ${usedNames.size} كارت، وتعذر تجهيز ${errors.length}` : `تم تنزيل ${usedNames.size} كارت في ملف مضغوط`);
+      toast.success(errors.length ? `تم تنزيل ${exportedCount} كارت، وتعذر تجهيز ${errors.length}` : `تم تنزيل ${exportedCount} كارت في ملف مضغوط`);
     } catch (error: any) {
       setBulkZipProgress({ phase: "error", done: 0, total: 0, current: "", errors: [error?.message || "تعذر تجهيز ملف الكروت"] });
       toast.error(error?.message || "تعذر تجهيز ملف كروت الأصناف");
