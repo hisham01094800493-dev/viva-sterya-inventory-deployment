@@ -62,10 +62,29 @@ export function calculateInventoryPackaging(item: Pick<InventoryExportItem, "cur
   const cartonsPerPallet = Number(item.cartonsPerPallet ?? 0);
   const unit = String(item.unit ?? "").toLowerCase().replace(/[\s‎‏]/g, "");
   const isArea = ["م2", "م٢", "م²", "مترمربع", "متر²"].includes(unit);
-  const legacyPalletCount = isArea && palletAreaM2 > 0 && cartonsPerPallet > 0 && Number.isFinite(stock) && stock > 0 ? Math.ceil(stock / palletAreaM2) : null;
-  const packageQuantity = isArea ? areaPerCarton : quantityPerCarton > 0 ? quantityPerCarton : tilesPerCarton;
-  const cartonCount = legacyPalletCount != null ? legacyPalletCount * cartonsPerPallet : Number.isFinite(stock) && stock > 0 && packageQuantity > 0 ? Math.ceil(stock / packageQuantity) : null;
-  const palletCount = legacyPalletCount ?? (cartonCount != null && cartonsPerPallet > 0 ? Math.ceil(cartonCount / cartonsPerPallet) : null);
+  const epsilon = 1e-9;
+  const hasStock = Number.isFinite(stock) && stock > 0;
+  const derivedAreaPerCarton =
+    areaPerCarton > 0
+      ? areaPerCarton
+      : isArea && palletAreaM2 > 0 && cartonsPerPallet > 0
+        ? palletAreaM2 / cartonsPerPallet
+        : 0;
+  const packageQuantity = isArea
+    ? derivedAreaPerCarton
+    : quantityPerCarton > 0
+      ? quantityPerCarton
+      : tilesPerCarton;
+  const cartonCount =
+    hasStock && packageQuantity > 0
+      ? Math.floor((stock + epsilon) / packageQuantity)
+      : null;
+  const palletCount =
+    isArea && palletAreaM2 > 0 && hasStock
+      ? Math.floor((stock + epsilon) / palletAreaM2)
+      : cartonCount != null && cartonsPerPallet > 0
+        ? Math.floor((cartonCount + epsilon) / cartonsPerPallet)
+        : null;
   return { cartonCount, palletCount };
 }
 
