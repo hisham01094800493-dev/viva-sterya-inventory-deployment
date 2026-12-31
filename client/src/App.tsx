@@ -23,6 +23,8 @@ const CustomersPage = lazy(() => import("./pages/WarehousesSuppliersPages").then
 const AccountStatementPage = lazy(() => import("./pages/WarehousesSuppliersPages").then(module => ({ default: module.AccountStatementPage })));
 const MigrationImportPage = lazy(() => import("./pages/MigrationImportPage"));
 const DraftsPage = lazy(() => import("./pages/DraftsPage"));
+const EquipmentCustodyPage = lazy(() => import("./pages/EquipmentCustodyPage"));
+const PartialDeliveriesPage = lazy(() => import("./pages/PartialDeliveriesPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 import { Route, Switch, useLocation } from "wouter";
 import PwaInstallPrompt from "./components/PwaInstallPrompt";
@@ -81,6 +83,8 @@ function Router() {
       <Route path="/project-additions-center"><ProjectWorkCenterPage initialType="additions" /></Route>
       <Route path="/settings" component={SettingsPage} />
       <Route path="/drafts" component={DraftsPage} />
+      <Route path="/equipment-custody" component={EquipmentCustodyPage} />
+      <Route path="/partial-deliveries" component={PartialDeliveriesPage} />
       <Route path="/migration-import" component={MigrationImportPage} />
       <Route path="/governance" component={GovernancePage} />
       <Route path="/stock-adjustments" component={StockAdjustmentsPage} />
