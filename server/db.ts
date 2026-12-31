@@ -42,6 +42,7 @@ import {
   items,
   settings,  userPreferences,
   drafts,
+  partialDeliveryOrders,
   userPermissions,
   transfers,
   auditLogs,
@@ -9262,4 +9263,82 @@ export function resolveItemListCurrentStocks<
       allowedWarehouseIds
     ),
   }));
+}
+export async function listPartialDeliveryOrders(
+  projectId: number | null | undefined,
+  includeAllProjects = false
+) {
+  const db = await requireDb();
+  if (includeAllProjects) {
+    return db
+      .select()
+      .from(partialDeliveryOrders)
+      .orderBy(desc(partialDeliveryOrders.updatedAt));
+  }
+  const whereClause =
+    projectId === null || projectId === undefined
+      ? isNull(partialDeliveryOrders.projectId)
+      : eq(partialDeliveryOrders.projectId, projectId);
+  return db
+    .select()
+    .from(partialDeliveryOrders)
+    .where(whereClause)
+    .orderBy(desc(partialDeliveryOrders.updatedAt));
+}
+
+export async function upsertPartialDeliveryOrder(input: {
+  id: string;
+  projectId?: number | null;
+  orderNumber: string;
+  supplierName: string;
+  orderDate: string;
+  expectedDate?: string | null;
+  notes: string;
+  linesJson: string;
+  userId: number;
+}) {
+  const db = await requireDb();
+  const projectId = input.projectId ?? null;
+  const expectedDate = input.expectedDate ?? null;
+  await db
+    .insert(partialDeliveryOrders)
+    .values({
+      id: input.id,
+      projectId,
+      orderNumber: input.orderNumber,
+      supplierName: input.supplierName,
+      orderDate: input.orderDate,
+      expectedDate,
+      notes: input.notes,
+      linesJson: input.linesJson,
+      createdByUserId: input.userId,
+      updatedByUserId: input.userId,
+    })
+    .onDuplicateKeyUpdate({
+      set: {
+        projectId,
+        orderNumber: input.orderNumber,
+        supplierName: input.supplierName,
+        orderDate: input.orderDate,
+        expectedDate,
+        notes: input.notes,
+        linesJson: input.linesJson,
+        updatedByUserId: input.userId,
+      },
+    });
+  return (
+    await db
+      .select()
+      .from(partialDeliveryOrders)
+      .where(eq(partialDeliveryOrders.id, input.id))
+      .limit(1)
+  )[0];
+}
+
+export async function deletePartialDeliveryOrder(id: string) {
+  const db = await requireDb();
+  await db
+    .delete(partialDeliveryOrders)
+    .where(eq(partialDeliveryOrders.id, id));
+  return { id };
 }

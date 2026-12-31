@@ -166,6 +166,9 @@ import {
   createUserDraft,
   updateUserDraft,
   deleteUserDraft,
+  listPartialDeliveryOrders,
+  upsertPartialDeliveryOrder,
+  deletePartialDeliveryOrder,
 } from "./db";
 import { resolveProjectScope } from "./projectScope";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -1130,6 +1133,119 @@ export const appRouter = router({
     create: writePermissionProcedure("drafts").input(z.object({ kind: z.enum(["note", "movement", "stock_adjustment"]), title: z.string().trim().min(1).max(255), body: z.string().max(20000), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => createUserDraft({ userId: ctx.user.id, ...input }))),
     update: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive(), kind: z.enum(["note", "movement", "stock_adjustment"]).optional(), title: z.string().trim().min(1).max(255).optional(), body: z.string().max(20000).optional(), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => updateUserDraft({ userId: ctx.user.id, ...input }))),
     delete: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => safe(() => deleteUserDraft(input.id, ctx.user.id))),
+  }),
+  partialDeliveries: router({
+    list: permissionProcedure("drafts")
+      .input(
+        z
+          .object({
+            projectId: z.number().int().positive().nullable().optional(),
+            allProjects: z.boolean().optional(),
+          })
+          .optional()
+      )
+      .query(({ ctx, input }) =>
+        safe(() => {
+          const includeAll =
+            Boolean(input?.allProjects) && ctx.user.role === "admin";
+          return listPartialDeliveryOrders(input?.projectId ?? null, includeAll);
+        })
+      ),
+    upsert: writePermissionProcedure("drafts")
+      .input(
+        z.object({
+          id: z.string().trim().min(1).max(100),
+          projectId: z.number().int().positive().nullable().optional(),
+          orderNumber: z.string().trim().min(1).max(120),
+          supplierName: z.string().trim().min(1).max(255),
+          orderDate: z.string().trim().min(1).max(32),
+          expectedDate: z.string().trim().max(32).nullable().optional(),
+          notes: z.string().max(20000).default(""),
+          linesJson: z.string().max(200000).default("[]"),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const result = await safe(() =>
+          upsertPartialDeliveryOrder({
+            ...input,
+            userId: ctx.user.id,
+          })
+        );
+        if (input.expectedDate) {
+          try {
+            const parsedLines = JSON.parse(input.linesJson || "[]");
+            const lines = Array.isArray(parsedLines) ? parsedLines : [];
+            const isIncomplete = lines.some((line: any) => {
+              const ordered = Number(line?.orderedQty ?? 0);
+              const deliveredFromArray = Array.isArray(line?.deliveries)
+                ? line.deliveries.reduce((sum: number, d: any) => sum + Number(d?.quantity ?? 0), 0)
+                : 0;
+              const delivered = typeof line?.delivered === "number" ? line.delivered : deliveredFromArray;
+              return ordered > 0 && delivered < ordered;
+            });
+            if (isIncomplete) {
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const expected = new Date(input.expectedDate + "T00:00:00");
+              if (!Number.isNaN(expected.getTime())) {
+                const diffDays = Math.ceil((expected.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                if (diffDays <= 3) {
+                  const isOverdue = diffDays < 0;
+                  await createNotification({
+                    recipientUserId: ctx.user.id,
+                    createdBy: ctx.user.id,
+                    notificationType: "partial_delivery",
+                    title: (isOverdue ? "توريد متأخر: أمر شراء #" : "موعد توريد قريب: أمر شراء #") + input.orderNumber,
+                    message: isOverdue
+                      ? "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وتجاوز موعد التوريد المتوقع (" + input.expectedDate + ")."
+                      : "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وموعد توريده المتوقع خلال " + diffDays + " يوم (" + input.expectedDate + ").",
+                    priority: isOverdue ? "critical" : "high",
+                    link: "/drafts?tab=partial-deliveries",
+                  });
+                }
+              }
+            }
+          } catch (notifyErr) {
+            console.warn("Failed to create partial delivery notification:", notifyErr);
+          }
+        }
+        return result;
+      }),
+    bulkImport: writePermissionProcedure("drafts")
+      .input(
+        z.object({
+          orders: z
+            .array(
+              z.object({
+                id: z.string().trim().min(1).max(100),
+                projectId: z.number().int().positive().nullable().optional(),
+                orderNumber: z.string().trim().min(1).max(120),
+                supplierName: z.string().trim().min(1).max(255),
+                orderDate: z.string().trim().min(1).max(32),
+                expectedDate: z.string().trim().max(32).nullable().optional(),
+                notes: z.string().max(20000).default(""),
+                linesJson: z.string().max(200000).default("[]"),
+              })
+            )
+            .max(500),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        safe(async () => {
+          const imported = [];
+          for (const order of input.orders) {
+            const saved = await upsertPartialDeliveryOrder({
+              ...order,
+              userId: ctx.user.id,
+            });
+            if (saved) imported.push(saved);
+          }
+          return { count: imported.length, orders: imported };
+        })
+      ),
+    delete: writePermissionProcedure("drafts")
+      .input(z.object({ id: z.string().trim().min(1).max(100) }))
+      .mutation(({ input }) => safe(() => deletePartialDeliveryOrder(input.id))),
   }),
   settings: router({
     list: protectedProcedure.query(() => safe(() => listSettings())),

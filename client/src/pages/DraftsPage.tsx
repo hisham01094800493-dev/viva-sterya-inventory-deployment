@@ -12,6 +12,7 @@ import PartialDeliveriesTracker from "@/components/PartialDeliveriesTracker";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { trpc } from "@/lib/trpc";
+import { useLocation } from "wouter";
 import { configureArabicPdf, fetchImageAsset, getArabicPdfFont, getPdfImageFormat, loadPdfTools, shapeArabic } from "@/lib/inventoryExportFiles";
 import { savePdfFile } from "@/lib/inventoryExportRuntime";
 
@@ -89,6 +90,19 @@ export default function DraftsPage() {
   
   const [custodyOpen, setCustodyOpen] = useState(false);
   const [partialDeliveriesOpen, setPartialDeliveriesOpen] = useState(false);
+  const [location] = useLocation();
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "partial-deliveries") {
+        setPartialDeliveriesOpen(true);
+        setCustodyOpen(false);
+      }
+    };
+    syncTabFromUrl();
+    window.addEventListener("popstate", syncTabFromUrl);
+    return () => window.removeEventListener("popstate", syncTabFromUrl);
+  }, [location]);
   const inkCanvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
