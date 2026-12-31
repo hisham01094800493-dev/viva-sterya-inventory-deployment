@@ -10,7 +10,7 @@ import {
   isNull,
   like,
   lt,
-  lte,
+  lte, ne, notInArray,
   not,
   or,
   sql,
@@ -1896,10 +1896,7 @@ export async function listItemsPaged(
       )
     );
   }
-  if (input.warehouseId)
-    conditions.push(eq(items.warehouseId, input.warehouseId));
-  if (allowedWarehouseIds.length)
-    conditions.push(inArray(items.warehouseId, allowedWarehouseIds));
+ if (input.warehouseId) { const positiveInSelected = await db.select({ itemId: itemWarehouseBalances.itemId }).from(itemWarehouseBalances).where(and(eq(itemWarehouseBalances.warehouseId, input.warehouseId), gt(itemWarehouseBalances.currentStock, "0"))); const positiveElsewhere = await db.select({ itemId: itemWarehouseBalances.itemId }).from(itemWarehouseBalances).where(and(ne(itemWarehouseBalances.warehouseId, input.warehouseId), gt(itemWarehouseBalances.currentStock, "0"))); const selectedIds = positiveInSelected.map(r => Number(r.itemId)); const selectedSet = new Set(selectedIds); const movedOutIds = Array.from(new Set(positiveElsewhere.map(r => Number(r.itemId)).filter(id => !selectedSet.has(id)))); const primaryMatch = movedOutIds.length ? and(eq(items.warehouseId, input.warehouseId), notInArray(items.id, movedOutIds)) : eq(items.warehouseId, input.warehouseId); const warehouseCondition = selectedIds.length ? or(inArray(items.id, selectedIds), primaryMatch) : primaryMatch; conditions.push(warehouseCondition); } else if (allowedWarehouseIds.length) { conditions.push(inArray(items.warehouseId, allowedWarehouseIds)); }
   if (projectId != null) conditions.push(eq(items.projectId, projectId));
   if (input.category)
     conditions.push(
@@ -5291,7 +5288,7 @@ async function applyTransferWarehouseEffect(
       destination.id,
       input.quantity
     );
-    return { fromWarehouseId: source.id, toWarehouseId: destination.id };
+    const [sourceBalance] = await tx.select({ currentStock: itemWarehouseBalances.currentStock }).from(itemWarehouseBalances).where(and(eq(itemWarehouseBalances.itemId, item.id), eq(itemWarehouseBalances.warehouseId, source.id))).limit(1); if (Number(sourceBalance?.currentStock ?? 0) <= 0 && Number(item.warehouseId) === Number(source.id)) { await tx.update(items).set({ warehouseId: destination.id }).where(eq(items.id, item.id)); } return { fromWarehouseId: source.id, toWarehouseId: destination.id };
   }
   if (isReturnTransfer(input.transferType)) {
     const destination = await resolveWarehouseId(
