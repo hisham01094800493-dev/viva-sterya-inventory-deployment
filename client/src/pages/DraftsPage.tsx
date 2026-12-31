@@ -84,7 +84,7 @@ export default function DraftsPage() {
   
   const inventoryItems = trpc.items.list.useQuery(undefined, { staleTime: 30_000 });
   
-  
+    const inkCanvasRef = useRef<HTMLCanvasElement>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { setDrafts(readLocalDrafts(storageKey)); setEditingId(null); setForm(emptyDraft); }, [storageKey]);
