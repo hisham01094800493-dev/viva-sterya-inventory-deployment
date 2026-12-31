@@ -629,7 +629,7 @@ function DashboardLayoutContent({ children, user }: { children: React.ReactNode;
   // browser route is /items. Keep both names aligned so the sidebar does not
   // hide the inventory entry for users who already have inventory access.
   const screenForPath = (path: string) => path === "/items" || path.startsWith("/warehouses") ? "inventory" : path === "/inventory-audit" || path === "/building-costs" ? "reports" : path === "/project-work-center" ? "disbursements" : path === "/project-additions-center" ? "additions" : path === "/project-returns-today" ? "transfers" : path.replace(/^\//, "").split("?")[0] || "dashboard";
-  const hasScreenPermission = (path: string) => path.startsWith("/governance") || path.startsWith("/drafts") || !effectivePermissions || (path === "/project-work-center" ? canAccessProjectDailyWork(effectivePermissions.allowedScreens) : effectivePermissions.allowedScreens.includes(screenForPath(path)));
+  const hasScreenPermission = (path: string) => path.startsWith("/governance") || !effectivePermissions || (path === "/project-work-center" ? canAccessProjectDailyWork(effectivePermissions.allowedScreens) : effectivePermissions.allowedScreens.includes(screenForPath(path)));
   const navigationItems = allNavigationItems.filter(item => hasScreenPermission(item.path) && (!readOnlyRole || !["/additions", "/disbursements", "/transfers", "/project-work-center", "/suppliers", "/customers"].includes(item.path)));
   const chatEnabled = hasScreenPermission("/chat");
   const navigationGroups = buildNavigationGroups(navigationItems, governanceItem);
