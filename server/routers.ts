@@ -1164,14 +1164,53 @@ export const appRouter = router({
           linesJson: z.string().max(200000).default("[]"),
         })
       )
-      .mutation(({ ctx, input }) =>
-        safe(() =>
+      .mutation(async ({ ctx, input }) => {
+        const result = await safe(() =>
           upsertPartialDeliveryOrder({
             ...input,
             userId: ctx.user.id,
           })
-        )
-      ),
+        );
+        if (input.expectedDate) {
+          try {
+            const parsedLines = JSON.parse(input.linesJson || "[]");
+            const lines = Array.isArray(parsedLines) ? parsedLines : [];
+            const isIncomplete = lines.some((line: any) => {
+              const ordered = Number(line?.orderedQty ?? 0);
+              const deliveredFromArray = Array.isArray(line?.deliveries)
+                ? line.deliveries.reduce((sum: number, d: any) => sum + Number(d?.quantity ?? 0), 0)
+                : 0;
+              const delivered = typeof line?.delivered === "number" ? line.delivered : deliveredFromArray;
+              return ordered > 0 && delivered < ordered;
+            });
+            if (isIncomplete) {
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const expected = new Date(input.expectedDate + "T00:00:00");
+              if (!Number.isNaN(expected.getTime())) {
+                const diffDays = Math.ceil((expected.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                if (diffDays <= 3) {
+                  const isOverdue = diffDays < 0;
+                  await createNotification({
+                    recipientUserId: ctx.user.id,
+                    createdBy: ctx.user.id,
+                    notificationType: "partial_delivery",
+                    title: (isOverdue ? "توريد متأخر: أمر شراء #" : "موعد توريد قريب: أمر شراء #") + input.orderNumber,
+                    message: isOverdue
+                      ? "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وتجاوز موعد التوريد المتوقع (" + input.expectedDate + ")."
+                      : "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وموعد توريده المتوقع خلال " + diffDays + " يوم (" + input.expectedDate + ").",
+                    priority: isOverdue ? "critical" : "high",
+                    link: "/drafts?tab=partial-deliveries",
+                  });
+                }
+              }
+            }
+          } catch (notifyErr) {
+            console.warn("Failed to create partial delivery notification:", notifyErr);
+          }
+        }
+        return result;
+      }),
     bulkImport: writePermissionProcedure("drafts")
       .input(
         z.object({
