@@ -528,3 +528,22 @@ export const userPermissions = mysqlTable("user_permissions", {
 
 export type UserPermission = typeof userPermissions.$inferSelect;
 export type InsertUserPermission = typeof userPermissions.$inferInsert;
+export const partialDeliveryOrders = mysqlTable("partial_delivery_orders", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  projectId: int("project_id"),
+  orderNumber: varchar("order_number", { length: 120 }).notNull(),
+  supplierName: varchar("supplier_name", { length: 255 }).notNull(),
+  orderDate: varchar("order_date", { length: 32 }).notNull(),
+  expectedDate: varchar("expected_date", { length: 32 }),
+  notes: text("notes").notNull(),
+  linesJson: text("lines_json").notNull(),
+  createdByUserId: int("created_by_user_id").notNull(),
+  updatedByUserId: int("updated_by_user_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, table => [
+  index("pdo_project_updated_idx").on(table.projectId, table.updatedAt),
+  index("pdo_creator_idx").on(table.createdByUserId),
+]);
+export type PartialDeliveryOrder = typeof partialDeliveryOrders.$inferSelect;
+export type InsertPartialDeliveryOrder = typeof partialDeliveryOrders.$inferInsert;
