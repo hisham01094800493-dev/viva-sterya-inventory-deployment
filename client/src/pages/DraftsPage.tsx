@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceInputButton } from "@/components/VoiceInputButton";
 import { EquipmentCustodyTracker } from "@/components/EquipmentCustodyTracker";
-import { PartialDeliveriesTracker } from "@/components/PartialDeliveriesTracker";
+import PartialDeliveriesTracker from "@/components/PartialDeliveriesTracker";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useActiveProjectState } from "@/components/ProjectSwitcher";
 import { trpc } from "@/lib/trpc";
