@@ -16,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-
+import { trpc } from "@/lib/trpc";
 export interface PartialDeliveriesTrackerProps {
   projectId: number | null;
   projectName?: string;
@@ -150,6 +150,8 @@ function createEmptyLineDraft(): LineDraft {
     orderedQty: "",
   };
 }
+function parseLinesJson(raw: unknown): PurchaseOrderLine[] { try { const parsed = typeof raw === "string" ? JSON.parse(raw) : raw; if (!Array.isArray(parsed)) return []; return parsed.map((l: Record<string, unknown>) => ({ id: typeof l?.id === "string" && l.id ? l.id : makeId("line"), itemName: String(l?.itemName ?? "").trim(), itemCode: String(l?.itemCode ?? "").trim(), unit: String(l?.unit ?? "قطعة").trim() || "قطعة", orderedQty: Math.max(0, Number(l?.orderedQty) || 0), deliveries: Array.isArray(l?.deliveries) ? l.deliveries.map((d: Record<string, unknown>) => ({ id: typeof d?.id === "string" && d.id ? d.id : makeId("del"), date: String(d?.date ?? getTodayIso()), quantity: Math.max(0, Number(d?.quantity) || 0), permitNumber: String(d?.permitNumber ?? ""), note: String(d?.note ?? "") })) : [] })); } catch { return []; } }
+function toOrderPayload(order: PurchaseOrderTrack, projectId: number | null) { return { id: order.id, projectId: projectId ?? null, orderNumber: order.orderNumber, supplierName: order.supplierName, orderDate: order.orderDate, expectedDate: order.expectedDate ?? null, notes: order.notes ?? "", linesJson: JSON.stringify(order.lines ?? []) }; }
 
 export default function PartialDeliveriesTracker({
   projectId,
@@ -161,7 +163,8 @@ export default function PartialDeliveriesTracker({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [orders, setOrders] = useState<PurchaseOrderTrack[]>([]);
-  const [loadedKey, setLoadedKey] = useState<string>("");
+  const [legacyOrders, setLegacyOrders] = useState<PurchaseOrderTrack[]>([]); const utils = trpc.useUtils(); const ordersQuery = trpc.partialDeliveries.list.useQuery({ projectId: projectId ?? null }); const upsertMutation = trpc.partialDeliveries.upsert.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر حفظ التغييرات في قاعدة البيانات"); } }); const deleteMutation = trpc.partialDeliveries.delete.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر حذف الطلبية من قاعدة البيانات"); } }); const bulkImportMutation = trpc.partialDeliveries.bulkImport.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر استيراد الطلبيات إلى قاعدة البيانات"); } });
+  
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
@@ -186,37 +189,10 @@ export default function PartialDeliveriesTracker({
   const [deliveryNote, setDeliveryNote] = useState("");
 
   // Load from localStorage safely
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (!raw) {
-        setOrders([]);
-        setLoadedKey(storageKey);
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        setOrders(parsed as PurchaseOrderTrack[]);
-      } else {
-        setOrders([]);
-      }
-    } catch {
-      setOrders([]);
-    } finally {
-      setLoadedKey(storageKey);
-    }
-  }, [storageKey]);
 
   // Persist to localStorage whenever orders change after initial load
-  useEffect(() => {
-    if (loadedKey !== storageKey) return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(orders));
-    } catch {
-      toast.error("تعذر الحفظ في التخزين المحلي");
-    }
-  }, [orders, storageKey, loadedKey]);
-
+useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map((row) => ({ id: row.id, orderNumber: row.orderNumber, supplierName: row.supplierName, orderDate: row.orderDate, expectedDate: row.expectedDate ?? undefined, notes: row.notes ?? "", lines: parseLinesJson(row.linesJson) }))); }, [ordersQuery.data]); useEffect(() => { try { const raw = window.localStorage.getItem(storageKey); if (!raw) { setLegacyOrders([]); return; } const parsed = JSON.parse(raw); setLegacyOrders(Array.isArray(parsed) && parsed.length > 0 ? (parsed as PurchaseOrderTrack[]) : []); } catch { setLegacyOrders([]); } }, [storageKey]); const handleMigrateLegacyData = () => { if (legacyOrders.length === 0) return; bulkImportMutation.mutate({ orders: legacyOrders.map((o) => toOrderPayload(o, projectId)) }, { onSuccess: (res) => { try { window.localStorage.removeItem(storageKey); } catch {} setLegacyOrders([]); toast.success(`تم نقل ${res.count} طلبية إلى قاعدة البيانات بنجاح`); } }); };
+  
   const summary = useMemo(() => {
     let openOrPartial = 0;
     let overdue = 0;
@@ -355,7 +331,7 @@ export default function PartialDeliveriesTracker({
       lines: validLines,
     };
 
-    setOrders((prev) => [newOrder, ...prev]);
+    setOrders((prev) => [newOrder, ...prev]); upsertMutation.mutate(toOrderPayload(newOrder, projectId));
     toast.success(`تمت إضافة الطلبية رقم ${cleanOrderNumber}`);
     resetAddForm();
   };
@@ -390,7 +366,7 @@ export default function PartialDeliveriesTracker({
       permitNumber: deliveryPermit.trim(),
       note: deliveryNote.trim(),
     };
-
+    const targetOrder = orders.find((o) => o.id === orderId); if (targetOrder) { const updatedOrder: PurchaseOrderTrack = { ...targetOrder, lines: targetOrder.lines.map((line) => (line.id === lineId ? { ...line, deliveries: [...line.deliveries, newDelivery] } : line)) }; upsertMutation.mutate(toOrderPayload(updatedOrder, projectId)); }
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id !== orderId) return order;
@@ -415,7 +391,7 @@ export default function PartialDeliveriesTracker({
   };
 
   const handleDeleteDelivery = (orderId: string, lineId: string, deliveryId: string) => {
-    if (!window.confirm("هل أنت متأكد من حذف دفعة التوريد هذه؟")) return;
+    if (!window.confirm("هل أنت متأكد من حذف دفعة التوريد هذه؟")) return; const targetOrder = orders.find((o) => o.id === orderId); if (targetOrder) { const updatedOrder: PurchaseOrderTrack = { ...targetOrder, lines: targetOrder.lines.map((line) => (line.id === lineId ? { ...line, deliveries: line.deliveries.filter((d) => d.id !== deliveryId) } : line)) }; upsertMutation.mutate(toOrderPayload(updatedOrder, projectId)); }
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id !== orderId) return order;
@@ -436,7 +412,7 @@ export default function PartialDeliveriesTracker({
 
   const handleDeleteOrder = (order: PurchaseOrderTrack) => {
     if (!window.confirm(`هل أنت متأكد من حذف الطلبية رقم ${order.orderNumber} بالكامل؟`)) return;
-    setOrders((prev) => prev.filter((o) => o.id !== order.id));
+    setOrders((prev) => prev.filter((o) => o.id !== order.id)); deleteMutation.mutate({ id: order.id });
     toast.success("تم حذف الطلبية");
   };
 
@@ -497,7 +473,7 @@ export default function PartialDeliveriesTracker({
                 }))
               : [],
           }));
-        setOrders(sanitized);
+        setOrders(sanitized); bulkImportMutation.mutate({ orders: sanitized.map((o) => toOrderPayload(o, projectId)) });
         toast.success(`تم استيراد ${sanitized.length} طلبية بنجاح`);
       } catch {
         toast.error("تعذر قراءة ملف JSON، تأكد من صحة التنسيق");
@@ -732,7 +708,8 @@ export default function PartialDeliveriesTracker({
           />
         </div>
       </div>
-
+{ordersQuery.isLoading && (<div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300">جاري تحميل الطلبيات من قاعدة البيانات...</div>)} {legacyOrders.length > 0 && (<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><span>تم العثور على {legacyOrders.length} طلبية محفوظة محلياً على هذا الجهاز.</span><Button type="button" size="sm" variant="default" disabled={bulkImportMutation.isPending} onClick={handleMigrateLegacyData}>{bulkImportMutation.isPending ? "جاري النقل..." : "نقل البيانات المحفوظة على هذا الجهاز إلى قاعدة البيانات"}</Button></div>)}
+      
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="border-slate-200 dark:border-slate-700 dark:bg-slate-900/60">
