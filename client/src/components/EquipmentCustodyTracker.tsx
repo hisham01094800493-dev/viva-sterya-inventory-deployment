@@ -20,6 +20,9 @@ import { Input } from "@/components/ui/input";
 export interface EquipmentCustodyTrackerProps {
   projectId: number | null;
   projectName?: string;
+  items?: { id: number; code?: string | null; name: string; unit?: string | null }[];
+  onOpenMemoTemplate?: () => void;
+  
 }
 
 export type CustodyStatus = "active" | "returned" | "transferred";
@@ -105,6 +108,8 @@ function normalizeRecord(item: EquipmentCustodyRecord, todayIso: string): Equipm
 export function EquipmentCustodyTracker({
   projectId,
   projectName,
+  items = [],
+  onOpenMemoTemplate,
 }: EquipmentCustodyTrackerProps) {
   const todayIso = useMemo(() => getTodayIso(), []);
   const storageKey = useMemo(() => getStorageKey(projectId), [projectId]);
@@ -508,6 +513,18 @@ export function EquipmentCustodyTracker({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenMemoTemplate ? (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              className="bg-blue-600 text-white hover:bg-blue-700"
+              onClick={onOpenMemoTemplate}
+            >
+              <Printer className="ml-1.5 h-4 w-4" />
+              فتح مذكرة العهدة الرسمية
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" size="sm" onClick={handleExportJson}>
             <Download className="ml-1.5 h-4 w-4" />
             تصدير JSON
@@ -571,10 +588,32 @@ export function EquipmentCustodyTracker({
               </label>
               <Input
                 value={equipmentName}
-                onChange={(e) => setEquipmentName(e.target.value)}
+                list="custody-equipment-items-list"
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setEquipmentName(value);
+                    const matched = items.find(
+                      (item) => item.name === value || (item.code && item.code === value)
+                    );
+                    if (matched) {
+                      setEquipmentName(matched.name);
+                      if (!serialCode.trim() && matched.code) {
+                        setSerialCode(matched.code);
+                      }
+                    }
+                  }}
                 placeholder="مثال: مثقاب كهربائي بوش"
                 required
               />
+                <datalist id="custody-equipment-items-list">
+                  {items.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.name}
+                      label={item.code ? `${item.name} (${item.code})` : item.name}
+                    />
+                  ))}
+                </datalist>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
