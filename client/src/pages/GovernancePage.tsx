@@ -24,7 +24,7 @@ const roleDescriptions: Record<(typeof roles)[number][0], string> = {
   admin: "صلاحيات كاملة وإدارة المستخدمين",
 };
 
-const permissionScreens = [["dashboard", "لوحة التحكم"], ["inventory", "الأصناف والمخزون"], ["additions", "الإضافات"], ["disbursements", "الصرف"], ["transfers", "التحويلات والمرتجعات"], ["suppliers", "الموردون"], ["customers", "العملاء والجهات"], ["reports", "التقارير"], ["alerts", "التنبيهات"], ["chat", "محادثات فريق العمل"], ["stock-adjustments", "التسويات"], ["settings", "الإعدادات"]] as const;
+const permissionScreens = [["dashboard", "لوحة التحكم"], ["inventory", "الأصناف والمخزون"], ["additions", "الإضافات"], ["disbursements", "الصرف"], ["transfers", "التحويلات والمرتجعات"], ["suppliers", "الموردون"], ["customers", "العملاء والجهات"], ["reports", "التقارير"], ["alerts", "التنبيهات"], ["chat", "محادثات فريق العمل"], ["stock-adjustments", "التسويات"], ["settings", "الإعدادات"], ["drafts", "المسودات"]] as const;
 const permissionReports = [["inventory-summary", "ملخص المخزون"], ["movement-reports", "تقارير الحركات"], ["item-card", "كارت الصنف"], ["supplier-account", "كشف حساب الموردين"], ["customer-account", "كشف حساب العملاء"], ["adjustments", "تقرير التسويات"], ["warehouse-financial-details", "التفاصيل المالية للمخازن"]] as const;
 
 function downloadJson(data: unknown, fileName: string) {
