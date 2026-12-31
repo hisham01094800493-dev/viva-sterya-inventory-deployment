@@ -1200,7 +1200,7 @@ export const appRouter = router({
                       ? "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وتجاوز موعد التوريد المتوقع (" + input.expectedDate + ")."
                       : "أمر الشراء #" + input.orderNumber + " (" + input.supplierName + ") غير مكتمل وموعد توريده المتوقع خلال " + diffDays + " يوم (" + input.expectedDate + ").",
                     priority: isOverdue ? "critical" : "high",
-                    link: "/drafts?tab=partial-deliveries",
+                    link: "/partial-deliveries",
                   });
                 }
               }

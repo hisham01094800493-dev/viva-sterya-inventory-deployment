@@ -539,34 +539,34 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
   <meta charset="utf-8" />
   <title>كشف التوريد - طلبية ${escapeHtml(order.orderNumber)}</title>
   <style>
-    @page { size: A4; margin: 14mm; }
-    * { box-sizing: border-box; }
-    body { font-family: Tahoma, Arial, sans-serif; color: #111827; margin: 0; padding: 0; background: #fff; font-size: 13px; }
-    .header { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .title { font-size: 20px; font-weight: bold; margin: 0 0 4px 0; }
+    @page { size: A4 portrait; margin: 12mm; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; box-sizing: border-box; direction: rtl; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-family: Tahoma, Arial, sans-serif; color: #111827; background: #fff; font-size: 12px; line-height: 1.4; } .print-container { width: 100%; max-width: 100%; box-sizing: border-box; padding: 0; margin: 0 auto; }
+    .header { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; break-inside: avoid; page-break-inside: avoid; }
+    .title { font-size: 18px; font-weight: bold; margin: 0 0 4px 0; }
     .subtitle { font-size: 12px; color: #475569; margin: 0; }
     .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; background: #f1f5f9; border: 1px solid #cbd5e1; }
     .badge-overdue { background: #fee2e2; color: #991b1b; border-color: #fca5a5; margin-right: 6px; }
-    .meta { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; margin-bottom: 16px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-bottom: 12px; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; break-inside: avoid; page-break-inside: avoid; }
     .meta div { font-size: 12px; }
-    h3 { font-size: 14px; margin: 18px 0 8px 0; border-right: 3px solid #0f172a; padding-right: 8px; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    th, td { border: 1px solid #cbd5e1; padding: 7px 8px; text-align: center; font-size: 12px; }
+    h3 { font-size: 13px; margin: 14px 0 6px 0; border-right: 3px solid #0f172a; padding-right: 8px; break-after: avoid; page-break-after: avoid; }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 10px; word-wrap: break-word; overflow-wrap: break-word; } tr { break-inside: avoid; page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: center; font-size: 11px; word-wrap: break-word; overflow-wrap: break-word; }
     th { background: #f1f5f9; font-weight: bold; }
     td:nth-child(2) { text-align: right; }
     .muted { color: #64748b; font-size: 11px; margin-top: 2px; }
-    .summary { display: flex; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
-    .summary-box { flex: 1; min-width: 120px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; text-align: center; }
+    .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; width: 100%; break-inside: avoid; page-break-inside: avoid; }
+    .summary-box { min-width: 0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
     .summary-box .label { font-size: 11px; color: #475569; }
     .summary-box .value { font-size: 15px; font-weight: bold; margin-top: 4px; }
-    .signatures { margin-top: 38px; display: flex; justify-content: space-between; gap: 40px; }
+    .signatures { margin-top: 28px; display: flex; justify-content: space-between; gap: 32px; break-inside: avoid; page-break-inside: avoid; }
     .sig-box { flex: 1; text-align: center; }
     .sig-line { margin-top: 46px; border-top: 1px dashed #334155; padding-top: 6px; font-weight: bold; font-size: 13px; }
     .no-print { text-align: center; margin-top: 20px; }
-    @media print { .no-print { display: none; } }
+    @media print { html, body { width: 100%; margin: 0; padding: 0; } .no-print { display: none; } }
   </style>
 </head>
-<body>
+<body><div class="print-container">
   <div class="header">
     <div>
       <h1 class="title">كشف متابعة التوريدات الجزئية</h1>
@@ -639,7 +639,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
   <div class="no-print">
     <button onclick="window.print()" style="padding:8px 18px;font-size:14px;cursor:pointer;">طباعة</button>
   </div>
-</body>
+</div></body>
 </html>`;
 
     win.document.open();
