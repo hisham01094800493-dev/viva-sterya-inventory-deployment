@@ -665,7 +665,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {projectName ? `المشروع: ${projectName} • ` : ""}
-            يتم الحفظ محلياً بدون أي تعديل على قاعدة البيانات
+            يتم الحفظ والمزامنة تلقائياً مع قاعدة البيانات
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
