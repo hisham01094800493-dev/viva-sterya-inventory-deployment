@@ -16,7 +16,8 @@ import {
   PanelRight,
   Moon,
   Sun,
-  Package,
+  Package,PackageCheck,
+  
   Plus,
   Settings2,
   Truck,
@@ -194,7 +195,7 @@ export function buildNavigationGroups(items: NavigationItem[], governanceItems: 
     { id: "alerts", icon: MessagesSquare, label: "التنبيهات المهمة", description: "محادثات الفريق والتنبيهات", items: pick(["/chat", "/alerts"]) },
     { id: "reports", icon: ChartNoAxesCombined, label: "التقارير", description: "تقارير الحركة والأرصدة والفروقات", items: pick(["/reports", "/building-costs", "/inventory-audit"]) },
     { id: "project-daily-work", icon: ClipboardList, label: "مركز العمل اليومي للمشروع", description: "منصرفات وإضافات ومرتجعات المشروع الحالي", items: pick(["/project-work-center"]) },
-    { id: "drafts", icon: FilePenLine, label: "المسودات والملاحظات", description: "ملاحظات ومسودات الأذونات قبل الاعتماد", items: pick(["/drafts"]) },
+    { id: "drafts", icon: FilePenLine, label: "المسودات والملاحظات", description: "ملاحظات ومسودات الأذونات قبل الاعتماد", items: pick(["/drafts", "/drafts?tab=partial-deliveries"]) },
     { id: "settings", icon: SlidersHorizontal, label: "الإعدادات والحماية", description: "الإعدادات والنسخ والصلاحيات", items: [...pick(["/settings"]), ...governanceItems] },
   ].filter(group => group.items.length > 0);
 }
@@ -315,6 +316,7 @@ const menuItems = [
   { icon: ClipboardCheck, label: "التسويات المخزنية", path: "/stock-adjustments" },
   { icon: Settings2, label: "الإعدادات", path: "/settings" },
   { icon: FilePenLine, label: "المسودات", path: "/drafts" },
+  { icon: PackageCheck, label: "متابعة التوريدات", path: "/drafts?tab=partial-deliveries" },
 ];
 
 export function buildMobileNavigationItems(): NavigationItem[] {
