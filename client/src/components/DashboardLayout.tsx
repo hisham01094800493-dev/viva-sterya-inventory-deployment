@@ -16,7 +16,7 @@ import {
   PanelRight,
   Moon,
   Sun,
-  Package,PackageCheck,
+  Package,PackageCheck, Wrench,
   
   Plus,
   Settings2,
@@ -195,7 +195,7 @@ export function buildNavigationGroups(items: NavigationItem[], governanceItems: 
     { id: "alerts", icon: MessagesSquare, label: "التنبيهات المهمة", description: "محادثات الفريق والتنبيهات", items: pick(["/chat", "/alerts"]) },
     { id: "reports", icon: ChartNoAxesCombined, label: "التقارير", description: "تقارير الحركة والأرصدة والفروقات", items: pick(["/reports", "/building-costs", "/inventory-audit"]) },
     { id: "project-daily-work", icon: ClipboardList, label: "مركز العمل اليومي للمشروع", description: "منصرفات وإضافات ومرتجعات المشروع الحالي", items: pick(["/project-work-center"]) },
-    { id: "drafts", icon: FilePenLine, label: "المسودات والملاحظات", description: "ملاحظات ومسودات الأذونات قبل الاعتماد", items: pick(["/drafts", "/drafts?tab=partial-deliveries"]) },
+    { id: "drafts", icon: FilePenLine, label: "المسودات والملاحظات", description: "ملاحظات ومسودات الأذونات قبل الاعتماد", items: pick(["/drafts", "/equipment-custody", "/partial-deliveries"]) },
     { id: "settings", icon: SlidersHorizontal, label: "الإعدادات والحماية", description: "الإعدادات والنسخ والصلاحيات", items: [...pick(["/settings"]), ...governanceItems] },
   ].filter(group => group.items.length > 0);
 }
@@ -316,7 +316,8 @@ const menuItems = [
   { icon: ClipboardCheck, label: "التسويات المخزنية", path: "/stock-adjustments" },
   { icon: Settings2, label: "الإعدادات", path: "/settings" },
   { icon: FilePenLine, label: "المسودات", path: "/drafts" },
-  { icon: PackageCheck, label: "متابعة التوريدات", path: "/drafts?tab=partial-deliveries" },
+{ icon: Wrench, label: "متابعة عُهد العدد والأجهزة", path: "/equipment-custody" },
+  { icon: PackageCheck, label: "متابعة التوريدات الجزئية", path: "/partial-deliveries" },
 ];
 
 export function buildMobileNavigationItems(): NavigationItem[] {
@@ -630,7 +631,7 @@ function DashboardLayoutContent({ children, user }: { children: React.ReactNode;
   // The permission model calls the items screen "inventory", while the
   // browser route is /items. Keep both names aligned so the sidebar does not
   // hide the inventory entry for users who already have inventory access.
-  const screenForPath = (path: string) => path === "/items" || path.startsWith("/warehouses") ? "inventory" : path === "/inventory-audit" || path === "/building-costs" ? "reports" : path === "/project-work-center" ? "disbursements" : path === "/project-additions-center" ? "additions" : path === "/project-returns-today" ? "transfers" : path.replace(/^\//, "").split("?")[0] || "dashboard";
+  const screenForPath = (path: string) => path === "/items" || path.startsWith("/warehouses") ? "inventory" : path === "/inventory-audit" || path === "/building-costs" ? "reports" : path === "/project-work-center" ? "disbursements" : path === "/project-additions-center" ? "additions" : path === "/project-returns-today" ? "transfers" : path === "/equipment-custody" || path === "/partial-deliveries" ? "drafts" : path.replace(/^\//, "").split("?")[0] || "dashboard";
   const hasScreenPermission = (path: string) => path.startsWith("/governance") || !effectivePermissions || (path === "/project-work-center" ? canAccessProjectDailyWork(effectivePermissions.allowedScreens) : effectivePermissions.allowedScreens.includes(screenForPath(path)));
   const navigationItems = allNavigationItems.filter(item => hasScreenPermission(item.path) && (!readOnlyRole || !["/additions", "/disbursements", "/transfers", "/project-work-center", "/suppliers", "/customers"].includes(item.path)));
   const chatEnabled = hasScreenPermission("/chat");
