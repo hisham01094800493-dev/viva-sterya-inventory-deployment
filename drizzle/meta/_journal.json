@@ -330,6 +330,13 @@
       "when": 1798267800000,
       "tag": "0049_item_status",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "5",
+      "when": 1798267801000,
+      "tag": "0050_partial_deliveries",
+      "breakpoints": true
     }
   ]
 }
