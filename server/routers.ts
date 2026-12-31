@@ -166,6 +166,9 @@ import {
   createUserDraft,
   updateUserDraft,
   deleteUserDraft,
+  listPartialDeliveryOrders,
+  upsertPartialDeliveryOrder,
+  deletePartialDeliveryOrder,
 } from "./db";
 import { resolveProjectScope } from "./projectScope";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -1130,6 +1133,80 @@ export const appRouter = router({
     create: writePermissionProcedure("drafts").input(z.object({ kind: z.enum(["note", "movement", "stock_adjustment"]), title: z.string().trim().min(1).max(255), body: z.string().max(20000), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => createUserDraft({ userId: ctx.user.id, ...input }))),
     update: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive(), kind: z.enum(["note", "movement", "stock_adjustment"]).optional(), title: z.string().trim().min(1).max(255).optional(), body: z.string().max(20000).optional(), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => updateUserDraft({ userId: ctx.user.id, ...input }))),
     delete: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => safe(() => deleteUserDraft(input.id, ctx.user.id))),
+  }),
+  partialDeliveries: router({
+    list: permissionProcedure("drafts")
+      .input(
+        z
+          .object({
+            projectId: z.number().int().positive().nullable().optional(),
+            allProjects: z.boolean().optional(),
+          })
+          .optional()
+      )
+      .query(({ ctx, input }) =>
+        safe(() => {
+          const includeAll =
+            Boolean(input?.allProjects) && ctx.user.role === "admin";
+          return listPartialDeliveryOrders(input?.projectId ?? null, includeAll);
+        })
+      ),
+    upsert: writePermissionProcedure("drafts")
+      .input(
+        z.object({
+          id: z.string().trim().min(1).max(100),
+          projectId: z.number().int().positive().nullable().optional(),
+          orderNumber: z.string().trim().min(1).max(120),
+          supplierName: z.string().trim().min(1).max(255),
+          orderDate: z.string().trim().min(1).max(32),
+          expectedDate: z.string().trim().max(32).nullable().optional(),
+          notes: z.string().max(20000).default(""),
+          linesJson: z.string().max(200000).default("[]"),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        safe(() =>
+          upsertPartialDeliveryOrder({
+            ...input,
+            userId: ctx.user.id,
+          })
+        )
+      ),
+    bulkImport: writePermissionProcedure("drafts")
+      .input(
+        z.object({
+          orders: z
+            .array(
+              z.object({
+                id: z.string().trim().min(1).max(100),
+                projectId: z.number().int().positive().nullable().optional(),
+                orderNumber: z.string().trim().min(1).max(120),
+                supplierName: z.string().trim().min(1).max(255),
+                orderDate: z.string().trim().min(1).max(32),
+                expectedDate: z.string().trim().max(32).nullable().optional(),
+                notes: z.string().max(20000).default(""),
+                linesJson: z.string().max(200000).default("[]"),
+              })
+            )
+            .max(500),
+        })
+      )
+      .mutation(({ ctx, input }) =>
+        safe(async () => {
+          const imported = [];
+          for (const order of input.orders) {
+            const saved = await upsertPartialDeliveryOrder({
+              ...order,
+              userId: ctx.user.id,
+            });
+            if (saved) imported.push(saved);
+          }
+          return { count: imported.length, orders: imported };
+        })
+      ),
+    delete: writePermissionProcedure("drafts")
+      .input(z.object({ id: z.string().trim().min(1).max(100) }))
+      .mutation(({ input }) => safe(() => deletePartialDeliveryOrder(input.id))),
   }),
   settings: router({
     list: protectedProcedure.query(() => safe(() => listSettings())),
