@@ -7847,6 +7847,7 @@ export const PERMISSION_SCREENS = [
   "chat",
   "stock-adjustments",
   "settings",
+  "drafts",
 ] as const;
 export const PERMISSION_REPORTS = [
   "inventory-summary",

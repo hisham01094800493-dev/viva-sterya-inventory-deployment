@@ -1106,7 +1106,7 @@ export const appRouter = router({
   permissions: router({
     mine: protectedProcedure.query(({ ctx }) => safe(() => getUserPermissionSettings(ctx.user.id, ctx.user.role))),
     list: adminProcedure.query(() => safe(() => listManagedUserPermissions())),
-    update: adminProcedure.input(z.object({ userId: z.number().int().positive(), allowedScreens: z.array(z.enum(["dashboard", "inventory", "additions", "disbursements", "transfers", "suppliers", "customers", "reports", "alerts", "chat", "stock-adjustments", "settings"])).max(30), allowedReports: z.array(z.enum(["inventory-summary", "movement-reports", "item-card", "supplier-account", "customer-account", "adjustments", "warehouse-financial-details", "item-create", "item-create-disabled"])).max(30), allowedWarehouseIds: z.array(z.number().int().positive()).max(100), allowedProjectIds: z.array(z.number().int().positive()).max(100).default([]), readOnly: z.boolean() })).mutation(({ input }) => safe(() => upsertUserPermissionSettings(input))),
+    update: adminProcedure.input(z.object({ userId: z.number().int().positive(), allowedScreens: z.array(z.enum(["dashboard", "inventory", "additions", "disbursements", "transfers", "suppliers", "customers", "reports", "alerts", "chat", "stock-adjustments", "settings", "drafts"])).max(30), allowedReports: z.array(z.enum(["inventory-summary", "movement-reports", "item-card", "supplier-account", "customer-account", "adjustments", "warehouse-financial-details", "item-create", "item-create-disabled"])).max(30), allowedWarehouseIds: z.array(z.number().int().positive()).max(100), allowedProjectIds: z.array(z.number().int().positive()).max(100).default([]), readOnly: z.boolean() })).mutation(({ input }) => safe(() => upsertUserPermissionSettings(input))),
   }),
 
   preferences: router({
@@ -1126,10 +1126,10 @@ export const appRouter = router({
     setOnboardingCompleted: protectedProcedure.input(z.object({ completed: z.boolean() })).mutation(({ ctx, input }) => safe(() => setUserOnboardingCompleted(ctx.user.id, input.completed))),
   }),
   drafts: router({
-    list: protectedProcedure.query(({ ctx }) => safe(() => listUserDrafts(ctx.user.id))),
-    create: protectedProcedure.input(z.object({ kind: z.enum(["note", "movement", "stock_adjustment"]), title: z.string().trim().min(1).max(255), body: z.string().max(20000), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => createUserDraft({ userId: ctx.user.id, ...input }))),
-    update: protectedProcedure.input(z.object({ id: z.number().int().positive(), kind: z.enum(["note", "movement", "stock_adjustment"]).optional(), title: z.string().trim().min(1).max(255).optional(), body: z.string().max(20000).optional(), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => updateUserDraft({ userId: ctx.user.id, ...input }))),
-    delete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => safe(() => deleteUserDraft(input.id, ctx.user.id))),
+    list: permissionProcedure("drafts").query(({ ctx }) => safe(() => listUserDrafts(ctx.user.id))),
+    create: writePermissionProcedure("drafts").input(z.object({ kind: z.enum(["note", "movement", "stock_adjustment"]), title: z.string().trim().min(1).max(255), body: z.string().max(20000), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => createUserDraft({ userId: ctx.user.id, ...input }))),
+    update: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive(), kind: z.enum(["note", "movement", "stock_adjustment"]).optional(), title: z.string().trim().min(1).max(255).optional(), body: z.string().max(20000).optional(), payload: z.string().max(50000).nullable().optional() })).mutation(({ ctx, input }) => safe(() => updateUserDraft({ userId: ctx.user.id, ...input }))),
+    delete: writePermissionProcedure("drafts").input(z.object({ id: z.number().int().positive() })).mutation(({ ctx, input }) => safe(() => deleteUserDraft(input.id, ctx.user.id))),
   }),
   settings: router({
     list: protectedProcedure.query(() => safe(() => listSettings())),
