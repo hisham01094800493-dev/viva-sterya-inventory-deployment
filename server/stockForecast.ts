@@ -1,6 +1,6 @@
 import { getDb } from "./db/connection";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { disbursements, items, itemWarehouseBalances } from "../drizzle/schema";
+import { disbursements, items, itemWarehouseBalances, settings as settingsTable } from "../drizzle/schema";
 
 type ItemRow = { id?: number; code: string; name: string; currentStock: unknown; unit?: string | null; unitPrice?: unknown; warehouseId?: number | null; createdAt?: Date | null; reorderLevel?: unknown };
 type DisbursementRow = { itemCode: string; quantity: unknown; unitPrice?: unknown; totalValue?: unknown; date: string; warehouseId?: number | null };
@@ -104,7 +104,7 @@ export async function getForecastRows(allowedWarehouseIds: number[] = [], settin
       ? { ...item, currentStock: ((balanceMap.get(item.id) ?? 0) / 1000).toFixed(3) }
       : item
   );
-  const rows = buildForecast(resolvedItemsRows, movementRows, new Date(), settings);
+  const [archivedRow] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, "archived_item_ids")).limit(1); let archivedIds = new Set<number>(); try { const parsed = JSON.parse(archivedRow?.value || "[]"); if (Array.isArray(parsed)) archivedIds = new Set(parsed.filter((value): value is number => Number.isInteger(value) && value > 0)); } catch {} const activeItemsRows = archivedIds.size ? resolvedItemsRows.filter(item => typeof item.id !== "number" || !archivedIds.has(item.id)) : resolvedItemsRows; const rows = buildForecast(activeItemsRows, movementRows, new Date(), settings);
   if (!allowedWarehouseIds.length) cached = { at: Date.now(), key: cacheKey, rows };
   return rows;
 }
