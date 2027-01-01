@@ -38,7 +38,7 @@ export interface PartialDeliveriesTrackerProps {
   items?: { id: number; code?: string | null; name: string; unit?: string | null }[];
 }
 
-export interface DeliveryRecord {
+export interface DeliveryRecord { isAuto?: boolean;
   id: string;
   date: string;
   quantity: number;
@@ -178,7 +178,7 @@ export default function PartialDeliveriesTracker({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [orders, setOrders] = useState<PurchaseOrderTrack[]>([]);
-  const [legacyOrders, setLegacyOrders] = useState<PurchaseOrderTrack[]>([]); const utils = trpc.useUtils(); const ordersQuery = trpc.partialDeliveries.list.useQuery({ projectId: projectId ?? null }); const upsertMutation = trpc.partialDeliveries.upsert.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر حفظ التغييرات في قاعدة البيانات"); } }); const deleteMutation = trpc.partialDeliveries.delete.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر حذف الطلبية من قاعدة البيانات"); } }); const bulkImportMutation = trpc.partialDeliveries.bulkImport.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); }, onError: (err) => { toast.error(err?.message || "تعذر استيراد الطلبيات إلى قاعدة البيانات"); } });
+  const [legacyOrders, setLegacyOrders] = useState<PurchaseOrderTrack[]>([]); const utils = trpc.useUtils(); const ordersQuery = trpc.partialDeliveries.list.useQuery({ projectId: projectId ?? null }); const autoMatchesQuery = trpc.partialDeliveries.autoMatches.useQuery({ projectId: projectId ?? null }); const upsertMutation = trpc.partialDeliveries.upsert.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); void autoMatchesQuery.refetch(); }, onError: (err) => { toast.error(err?.message || "تعذر حفظ التغييرات في قاعدة البيانات"); } }); const deleteMutation = trpc.partialDeliveries.delete.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); void autoMatchesQuery.refetch(); }, onError: (err) => { toast.error(err?.message || "تعذر حذف الطلبية من قاعدة البيانات"); } }); const bulkImportMutation = trpc.partialDeliveries.bulkImport.useMutation({ onSuccess: () => { void utils.partialDeliveries.list.invalidate({ projectId: projectId ?? null }); void autoMatchesQuery.refetch(); }, onError: (err) => { toast.error(err?.message || "تعذر استيراد الطلبيات إلى قاعدة البيانات"); } });
   
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -210,11 +210,11 @@ export default function PartialDeliveriesTracker({
   // Persist to localStorage whenever orders change after initial load
 useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map((row) => ({ id: row.id, orderNumber: row.orderNumber, supplierName: row.supplierName, orderDate: row.orderDate, expectedDate: row.expectedDate ?? undefined, notes: row.notes ?? "", lines: parseLinesJson(row.linesJson) }))); }, [ordersQuery.data]); useEffect(() => { try { const raw = window.localStorage.getItem(storageKey); if (!raw) { setLegacyOrders([]); return; } const parsed = JSON.parse(raw); setLegacyOrders(Array.isArray(parsed) && parsed.length > 0 ? (parsed as PurchaseOrderTrack[]) : []); } catch { setLegacyOrders([]); } }, [storageKey]); const handleMigrateLegacyData = () => { if (legacyOrders.length === 0) return; bulkImportMutation.mutate({ orders: legacyOrders.map((o) => toOrderPayload(o, projectId)) }, { onSuccess: (res) => { try { window.localStorage.removeItem(storageKey); } catch {} setLegacyOrders([]); toast.success(`تم نقل ${res.count} طلبية إلى قاعدة البيانات بنجاح`); } }); };
   
-  const summary = useMemo(() => {
+  const displayOrders = useMemo(() => { const autoMap = autoMatchesQuery.data; if (!autoMap) return orders; return orders.map((order) => ({ ...order, lines: order.lines.map((line) => { const autoDeliveries = autoMap[`${order.id}::${line.id}`] ?? []; if (autoDeliveries.length === 0) return line; return { ...line, deliveries: [...line.deliveries, ...autoDeliveries.map((d) => ({ ...d, isAuto: true }))] }; }) })); }, [orders, autoMatchesQuery.data]); const summary = useMemo(() => {
     let openOrPartial = 0;
     let overdue = 0;
     let completed = 0;
-    for (const order of orders) {
+    for (const order of displayOrders) {
       const st = calcOrderStats(order, todayIso);
       if (st.status === "completed") {
         completed += 1;
@@ -226,16 +226,16 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
       }
     }
     return {
-      total: orders.length,
+      total: displayOrders.length,
       openOrPartial,
       overdue,
       completed,
     };
-  }, [orders, todayIso]);
+  }, [displayOrders, todayIso]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return orders.filter((order) => {
+    return displayOrders.filter((order) => {
       const st = calcOrderStats(order, todayIso);
       if (activeFilter === "open" && st.status === "completed") return false;
       if (activeFilter === "overdue" && !st.isOverdue) return false;
@@ -252,7 +252,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [orders, searchQuery, activeFilter, todayIso]);
+  }, [displayOrders, searchQuery, activeFilter, todayIso]);
 
   const handleLineDraftChange = (
     draftId: string,
@@ -639,7 +639,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
   };
 
   const handleExportAllPdf = async () => {
-    if (orders.length === 0) {
+    if (displayOrders.length === 0) {
       toast.warning("لا توجد طلبيات لتصديرها");
       return;
     }
@@ -688,7 +688,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
         startY: 124,
         margin: { left: 32, right: 32 },
         head: [["الحالة", "النسبة", "تاريخ الطلب", "المورّد", "رقم الطلبية"].map((h) => shapeArabic(doc, h))],
-        body: orders.map((order) => {
+        body: displayOrders.map((order) => {
           const st = calcOrderStats(order, todayIso);
           return [
             shapeArabic(doc, getOrderStatusLabel(st.status, st.isOverdue)),
@@ -703,7 +703,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
         columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } },
       });
 
-      for (const order of orders) {
+      for (const order of displayOrders) {
         const st = calcOrderStats(order, todayIso);
         let curY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 180) + 24;
         if (curY > doc.internal.pageSize.getHeight() - 120) {
@@ -946,7 +946,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {projectName ? `المشروع: ${projectName} • ` : ""}
-            يتم الحفظ والمزامنة تلقائياً مع قاعدة البيانات
+            يتم الحفظ والمزامنة تلقائياً مع قاعدة البيانات</p><p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">مربوط تلقائياً بأذون الإضافة في المخزن منذ تاريخ الطلبية
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -965,7 +965,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
             variant="outline"
             size="sm"
             onClick={handleExportAllPdf}
-            disabled={exportingPdf || orders.length === 0}
+            disabled={exportingPdf || displayOrders.length === 0}
             className="gap-1.5 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
@@ -1568,7 +1568,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
                                               ({del.note})
                                             </span>
                                           )}
-                                          <button
+                                          {del.isAuto ? (<span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">تلقائي من المخزن</span>) : (<button
                                             type="button"
                                             onClick={() =>
                                               handleDeleteDelivery(order.id, line.id, del.id)
@@ -1577,7 +1577,7 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
                                             className="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
                                           >
                                             <Trash2 className="h-3.5 w-3.5" />
-                                          </button>
+                                          </button>)}
                                         </div>
                                       ))}
                                     </div>
