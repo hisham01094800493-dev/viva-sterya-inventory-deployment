@@ -8543,7 +8543,7 @@ export async function getMovementAnalytics(
   }>,
   thresholdPercentage: number,
   warehouseId: number | null = null,
-  allowedWarehouseIds: number[] = []
+  allowedWarehouseIds: number[] = [], projectId?: number | null
 ) {
   const db = await requireDb();
   const additionCondition =
@@ -8574,15 +8574,15 @@ export async function getMovementAnalytics(
     db
       .select({ date: additions.date, quantity: additions.quantity })
       .from(additions)
-      .where(additionCondition),
+      .where(and(additionCondition, projectId != null ? eq(additions.projectId, projectId) : undefined)),
     db
       .select({ date: disbursements.date, quantity: disbursements.quantity })
       .from(disbursements)
-      .where(disbursementCondition),
+      .where(and(disbursementCondition, projectId != null ? eq(disbursements.projectId, projectId) : undefined)),
     db
       .select({ date: transfers.date, quantity: transfers.quantity })
       .from(transfers)
-      .where(transferCondition),
+      .where(and(transferCondition, projectId != null ? eq(transfers.projectId, projectId) : undefined)),
   ]);
 
   return buildMovementAnalytics(
