@@ -1592,7 +1592,7 @@ export async function listWarehouseStockRows(warehouseId: number, projectId?: nu
       )
     )
     .orderBy(desc(items.updatedAt));
-  return rows.map(row => ({ ...row.item, currentStock: row.warehouseStock }));
+  return rows.filter(row => Number(row.warehouseStock ?? 0) > 0).map(row => ({ ...row.item, currentStock: row.warehouseStock }));
 }
 
 export async function listWarehouseLowStockItems(projectId?: number | null) {
