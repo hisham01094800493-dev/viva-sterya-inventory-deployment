@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  FileDown,
+  FileUp,
+  Loader2,
   PackageCheck,
   Plus,
   Printer,
@@ -17,6 +20,18 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import {
+  configureArabicPdf,
+  getArabicPdfFont,
+  loadPdfTools,
+  shapeArabic,
+} from "@/lib/inventoryExportFiles";
+import { savePdfFile } from "@/lib/inventoryExportRuntime";
+
+GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
 export interface PartialDeliveriesTrackerProps {
   projectId: number | null;
   projectName?: string;
@@ -169,6 +184,8 @@ export default function PartialDeliveriesTracker({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterKey>("all");
   const [showAddForm, setShowAddForm] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [importingPdf, setImportingPdf] = useState(false);
 
   // Add order form state
   const [orderNumber, setOrderNumber] = useState("");
@@ -416,74 +433,338 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
     toast.success("تم حذف الطلبية");
   };
 
-  const handleExportJson = () => {
+  const handleImportPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingPdf(true);
     try {
-      const payload = JSON.stringify(orders, null, 2);
-      const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `partial-deliveries-${projectId ?? "global"}-${todayIso}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      toast.success("تم تصدير السجل بنجاح");
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await getDocument({ data: arrayBuffer }).promise;
+      const maxPages = Math.min(pdf.numPages, 15);
+      const allLines: string[] = [];
+
+      for (let pageNum = 1; pageNum <= maxPages; pageNum += 1) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        const rows: Array<{ y: number; items: Array<{ x: number; text: string }> }> = [];
+
+        for (const rawItem of textContent.items) {
+          if (!("str" in rawItem)) continue;
+          const text = String(rawItem.str ?? "").trim();
+          if (!text) continue;
+          const transform = rawItem.transform;
+          const x = Number(transform?.[4] ?? 0);
+          const y = Number(transform?.[5] ?? 0);
+          const existingRow = rows.find((row) => Math.abs(row.y - y) <= 4);
+          if (existingRow) {
+            existingRow.items.push({ x, text });
+          } else {
+            rows.push({ y, items: [{ x, text }] });
+          }
+        }
+
+        rows.sort((a, b) => b.y - a.y);
+        for (const row of rows) {
+          row.items.sort((a, b) => a.x - b.x);
+          const lineText = row.items.map((item) => item.text).join(" ").replace(/\s+/g, " ").trim();
+          if (lineText) allLines.push(lineText);
+        }
+      }
+
+      if (allLines.length === 0) {
+        toast.error("ملف PDF لا يحتوي على نص قابل للاستخراج (قد يكون صورة). أضف البنود يدوياً.");
+        return;
+      }
+
+      const fallbackOrderNum = file.name.replace(/\.pdf$/i, "").trim();
+      let detectedOrderNum = fallbackOrderNum;
+      for (const line of allLines) {
+        const orderMatch = line.match(/(?:رقم\s*(?:الطلبية|الطلب|أمر|امر)|PO|Order\s*(?:No|Number|#)?)[\s:#\-]*([A-Za-z0-9\-\/]{2,})/i);
+        if (orderMatch?.[1]) {
+          detectedOrderNum = orderMatch[1].trim();
+          break;
+        }
+      }
+
+      const skipRe = /(الإجمالي|الاجمالي|المجموع|توقيع|المدير|المسؤول|اعتماد|صفحة|page\s+\d|التاريخ|المورّد|المورد|المشروع|الوحدة|الكمية|البيان|ملاحظات|رقم\s*الطلب|أمر\s*شراء|كشف\s*توريد|total|subtotal|signature|notes|authorized)/i;
+      const unitRe = /(عدد|متر|م2|م3|كرتونة|كرتونه|شيكارة|شيكاره|طن|كجم|علبة|لفة|قطعة|بالتة|جالون|بستلة)/;
+      const extractedDrafts: LineDraft[] = [];
+
+      for (const rawLine of allLines) {
+        const line = rawLine.trim();
+        if (line.length < 4 || skipRe.test(line)) continue;
+        const qtyMatch = line.match(/(\d+(?:[.,]\d+)?)/);
+        if (!qtyMatch) continue;
+        const qty = Number(qtyMatch[1].replace(",", "."));
+        if (!Number.isFinite(qty) || qty <= 0) continue;
+
+        const unitMatch = line.match(unitRe);
+        const unit = unitMatch?.[1] ?? "قطعة";
+        let itemName = line
+          .replace(qtyMatch[0], " ")
+          .replace(unitRe, " ")
+          .replace(/^\s*[\d\-\/.]+\s*/, "")
+          .replace(/[|•·:;،,]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        const letterCount = (itemName.match(/[\u0600-\u06FFA-Za-z]/g) ?? []).length;
+        if (letterCount < 3) continue;
+        extractedDrafts.push({
+          id: makeId("draft"),
+          itemName,
+          itemCode: "",
+          unit,
+          orderedQty: String(roundQty(qty)),
+        });
+      }
+
+      if (extractedDrafts.length === 0) {
+        toast.warning("تم قراءة نص من ملف PDF لكن لم يُستخرج أي بند واضح بالكمية. يمكنك إضافتها يدوياً.");
+        return;
+      }
+
+      setShowAddForm(true);
+      if (detectedOrderNum) {
+        setOrderNumber(detectedOrderNum);
+      }
+      setLineDrafts(extractedDrafts);
+      toast.success(`تم استخراج ${extractedDrafts.length} صنف من ملف PDF — راجع الأسماء والكميات ثم اضغط حفظ الطلبية`);
     } catch {
-      toast.error("فشل تصدير ملف JSON");
+      toast.error("تعذر قراءة ملف PDF. تأكد من أن الملف غير تالف أو محمي بكلمة مرور.");
+    } finally {
+      setImportingPdf(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 
-  const handleImportJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result ?? ""));
-        if (!Array.isArray(parsed)) {
-          toast.error("ملف JSON غير صالح: يجب أن يحتوي على قائمة طلبيات");
-          return;
-        }
-        const sanitized: PurchaseOrderTrack[] = parsed
-          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
-          .map((item) => ({
-            id: typeof item.id === "string" && item.id ? item.id : makeId("po"),
-            orderNumber: String(item.orderNumber ?? "").trim() || "بدون رقم",
-            supplierName: String(item.supplierName ?? "").trim() || "غير محدد",
-            orderDate: String(item.orderDate ?? todayIso),
-            expectedDate: item.expectedDate ? String(item.expectedDate) : undefined,
-            notes: String(item.notes ?? ""),
-            lines: Array.isArray(item.lines)
-              ? item.lines.map((l: Record<string, unknown>) => ({
-                  id: typeof l?.id === "string" && l.id ? l.id : makeId("line"),
-                  itemName: String(l?.itemName ?? "").trim(),
-                  itemCode: String(l?.itemCode ?? "").trim(),
-                  unit: String(l?.unit ?? "قطعة").trim() || "قطعة",
-                  orderedQty: Math.max(0, Number(l?.orderedQty) || 0),
-                  deliveries: Array.isArray(l?.deliveries)
-                    ? l.deliveries.map((d: Record<string, unknown>) => ({
-                        id: typeof d?.id === "string" && d.id ? d.id : makeId("del"),
-                        date: String(d?.date ?? todayIso),
-                        quantity: Math.max(0, Number(d?.quantity) || 0),
-                        permitNumber: String(d?.permitNumber ?? ""),
-                        note: String(d?.note ?? ""),
-                      }))
-                    : [],
-                }))
-              : [],
-          }));
-        setOrders(sanitized); bulkImportMutation.mutate({ orders: sanitized.map((o) => toOrderPayload(o, projectId)) });
-        toast.success(`تم استيراد ${sanitized.length} طلبية بنجاح`);
-      } catch {
-        toast.error("تعذر قراءة ملف JSON، تأكد من صحة التنسيق");
-      } finally {
-        if (fileInputRef.current) {
-          fileInputRef.current.value = "";
+  const getOrderStatusLabel = (status: OrderStatus, isOverdue: boolean) => {
+    if (status === "completed") return "مكتمل";
+    if (isOverdue) return "متأخر";
+    if (status === "partial") return "توريد جزئي";
+    return "قيد الانتظار";
+  };
+
+  const handleExportOrderPdf = async (order: PurchaseOrderTrack) => {
+    setExportingPdf(true);
+    try {
+      const { jsPDF, autoTable } = await loadPdfTools();
+      const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
+      const fontName = getArabicPdfFont(doc);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const st = calcOrderStats(order, todayIso);
+      const statusLabel = getOrderStatusLabel(st.status, st.isOverdue);
+      const rightX = pageWidth - 36;
+
+      doc.setFillColor(13, 79, 98);
+      doc.rect(0, 0, pageWidth, 6, "F");
+      doc.setFont(fontName, "bold");
+      doc.setFontSize(16);
+      doc.setTextColor(16, 42, 67);
+      doc.text(shapeArabic(doc, "كشف متابعة التوريدات الجزئية"), rightX, 34, { align: "right" });
+
+      doc.setFontSize(9.5);
+      doc.setTextColor(71, 85, 105);
+      const infoLines = [
+        `المشروع: ${projectName || "عام"}`,
+        `رقم الطلبية: ${order.orderNumber}   |   الحالة: ${statusLabel} (${st.progress}%)`,
+        `المورّد: ${order.supplierName || "غير محدد"}   |   تاريخ الطلب: ${order.orderDate}`,
+      ];
+      infoLines.forEach((line, idx) => {
+        doc.text(shapeArabic(doc, line), rightX, 56 + idx * 16, { align: "right" });
+      });
+
+      autoTable(doc, {
+        startY: 112,
+        margin: { left: 32, right: 32 },
+        head: [["النسبة", "الوحدة", "المتبقي", "المورّد", "المطلوب", "الصنف"].map((h) => shapeArabic(doc, h))],
+        body: st.lineStats.map((ls) => [
+          `${ls.progress}%`,
+          shapeArabic(doc, ls.line.unit),
+          String(ls.remainingQty),
+          String(ls.deliveredQty),
+          String(ls.line.orderedQty),
+          shapeArabic(doc, ls.line.itemName),
+        ]),
+        styles: { font: fontName, fontSize: 8.5, cellPadding: 5, halign: "center", textColor: [16, 42, 67] },
+        headStyles: { fillColor: [13, 79, 98], textColor: [255, 255, 255], font: fontName, fontStyle: "bold" },
+        columnStyles: { 5: { halign: "right" } },
+      });
+
+      const deliveryRows: string[][] = [];
+      for (const line of order.lines) {
+        for (const d of line.deliveries) {
+          deliveryRows.push([
+            shapeArabic(doc, d.note || "—"),
+            String(d.quantity),
+            d.date,
+            shapeArabic(doc, d.permitNumber || "—"),
+            shapeArabic(doc, line.itemName),
+          ]);
         }
       }
-    };
-    reader.readAsText(file, "utf-8");
+
+      const afterItemsY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 180;
+      doc.setFont(fontName, "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(16, 42, 67);
+      doc.text(shapeArabic(doc, "سجل الدفعات المورّدة"), rightX, afterItemsY + 24, { align: "right" });
+
+      if (deliveryRows.length > 0) {
+        autoTable(doc, {
+          startY: afterItemsY + 34,
+          margin: { left: 32, right: 32 },
+          head: [["ملاحظات", "الكمية", "التاريخ", "رقم الإذن", "الصنف"].map((h) => shapeArabic(doc, h))],
+          body: deliveryRows,
+          styles: { font: fontName, fontSize: 8.2, cellPadding: 4.5, halign: "center", textColor: [16, 42, 67] },
+          headStyles: { fillColor: [13, 113, 128], textColor: [255, 255, 255], font: fontName, fontStyle: "bold" },
+          columnStyles: { 0: { halign: "right" }, 4: { halign: "right" } },
+        });
+      } else {
+        doc.setFontSize(9);
+        doc.setTextColor(100, 116, 139);
+        doc.text(shapeArabic(doc, "لا توجد دفعات توريد مسجلة بعد."), rightX, afterItemsY + 42, { align: "right" });
+      }
+
+      const safeOrderNum = (order.orderNumber || order.id).replace(/[^A-Za-z0-9\u0600-\u06FF_-]+/g, "-").replace(/^-+|-+$/g, "") || "order";
+      savePdfFile(doc, `partial-delivery-${safeOrderNum}.pdf`);
+      toast.success("تم تنزيل ملف PDF للطلبية بنجاح");
+    } catch {
+      toast.error("تعذر إنشاء ملف PDF للطلبية");
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleExportAllPdf = async () => {
+    if (orders.length === 0) {
+      toast.warning("لا توجد طلبيات لتصديرها");
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const { jsPDF, autoTable } = await loadPdfTools();
+      const doc = await configureArabicPdf(new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" }));
+      const fontName = getArabicPdfFont(doc);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const rightX = pageWidth - 36;
+
+      doc.setFillColor(13, 79, 98);
+      doc.rect(0, 0, pageWidth, 6, "F");
+      doc.setFont(fontName, "bold");
+      doc.setFontSize(16);
+      doc.setTextColor(16, 42, 67);
+      doc.text(shapeArabic(doc, "تقرير التوريدات الجزئية الشامل"), rightX, 34, { align: "right" });
+
+      doc.setFontSize(9.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(shapeArabic(doc, `المشروع: ${projectName || "عام"}   |   تاريخ التقرير: ${todayIso}`), rightX, 54, { align: "right" });
+
+      const kpiCards = [
+        { label: "مكتملة", value: String(summary.completed) },
+        { label: "متأخرة", value: String(summary.overdue) },
+        { label: "مفتوحة / جزئية", value: String(summary.openOrPartial) },
+        { label: "إجمالي الطلبيات", value: String(summary.total) },
+      ];
+      const cardGap = 10;
+      const cardWidth = (pageWidth - 72 - cardGap * 3) / 4;
+      kpiCards.forEach((card, idx) => {
+        const x = 36 + idx * (cardWidth + cardGap);
+        doc.setFillColor(246, 250, 251);
+        doc.setDrawColor(197, 216, 222);
+        doc.roundedRect(x, 68, cardWidth, 42, 4, 4, "FD");
+        doc.setFont(fontName, "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(shapeArabic(doc, card.label), x + cardWidth / 2, 84, { align: "center" });
+        doc.setFontSize(13);
+        doc.setTextColor(16, 42, 67);
+        doc.text(card.value, x + cardWidth / 2, 102, { align: "center" });
+      });
+
+      autoTable(doc, {
+        startY: 124,
+        margin: { left: 32, right: 32 },
+        head: [["الحالة", "النسبة", "تاريخ الطلب", "المورّد", "رقم الطلبية"].map((h) => shapeArabic(doc, h))],
+        body: orders.map((order) => {
+          const st = calcOrderStats(order, todayIso);
+          return [
+            shapeArabic(doc, getOrderStatusLabel(st.status, st.isOverdue)),
+            `${st.progress}%`,
+            order.orderDate,
+            shapeArabic(doc, order.supplierName || "غير محدد"),
+            shapeArabic(doc, order.orderNumber),
+          ];
+        }),
+        styles: { font: fontName, fontSize: 8.5, cellPadding: 5, halign: "center", textColor: [16, 42, 67] },
+        headStyles: { fillColor: [13, 79, 98], textColor: [255, 255, 255], font: fontName, fontStyle: "bold" },
+        columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } },
+      });
+
+      for (const order of orders) {
+        const st = calcOrderStats(order, todayIso);
+        let curY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? 180) + 24;
+        if (curY > doc.internal.pageSize.getHeight() - 120) {
+          doc.addPage();
+          curY = 44;
+        }
+        doc.setFont(fontName, "bold");
+        doc.setFontSize(10.5);
+        doc.setTextColor(13, 79, 98);
+        doc.text(shapeArabic(doc, `طلبية: ${order.orderNumber} — ${order.supplierName || "غير محدد"} (${st.progress}%)`), rightX, curY, { align: "right" });
+
+        autoTable(doc, {
+          startY: curY + 8,
+          margin: { left: 32, right: 32 },
+          head: [["النسبة", "الوحدة", "المتبقي", "المورّد", "المطلوب", "الصنف"].map((h) => shapeArabic(doc, h))],
+          body: st.lineStats.map((ls) => [
+            `${ls.progress}%`,
+            shapeArabic(doc, ls.line.unit),
+            String(ls.remainingQty),
+            String(ls.deliveredQty),
+            String(ls.line.orderedQty),
+            shapeArabic(doc, ls.line.itemName),
+          ]),
+          styles: { font: fontName, fontSize: 8, cellPadding: 4, halign: "center", textColor: [16, 42, 67] },
+          headStyles: { fillColor: [13, 113, 128], textColor: [255, 255, 255], font: fontName, fontStyle: "bold" },
+          columnStyles: { 5: { halign: "right" } },
+        });
+
+        const deliveryRows: string[][] = [];
+        for (const line of order.lines) {
+          for (const d of line.deliveries) {
+            deliveryRows.push([
+              shapeArabic(doc, d.note || "—"),
+              String(d.quantity),
+              d.date,
+              shapeArabic(doc, d.permitNumber || "—"),
+              shapeArabic(doc, line.itemName),
+            ]);
+          }
+        }
+        if (deliveryRows.length > 0) {
+          const delY = ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? curY + 60) + 10;
+          autoTable(doc, {
+            startY: delY,
+            margin: { left: 32, right: 32 },
+            head: [["ملاحظات", "الكمية", "التاريخ", "رقم الإذن", "الصنف"].map((h) => shapeArabic(doc, h))],
+            body: deliveryRows,
+            styles: { font: fontName, fontSize: 7.5, cellPadding: 3.5, halign: "center", textColor: [71, 85, 105] },
+            headStyles: { fillColor: [71, 85, 105], textColor: [255, 255, 255], font: fontName, fontStyle: "bold" },
+            columnStyles: { 0: { halign: "right" }, 4: { halign: "right" } },
+          });
+        }
+      }
+
+      savePdfFile(doc, `partial-deliveries-${projectId ?? "global"}-${todayIso}.pdf`);
+      toast.success("تم تصدير تقرير PDF الشامل بنجاح");
+    } catch {
+      toast.error("تعذر تصدير تقرير PDF الشامل");
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   const handlePrintOrder = (order: PurchaseOrderTrack) => {
@@ -683,27 +964,29 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
             type="button"
             variant="outline"
             size="sm"
-            onClick={handleExportJson}
-            className="gap-1.5"
+            onClick={handleExportAllPdf}
+            disabled={exportingPdf || orders.length === 0}
+            className="gap-1.5 dark:border-slate-700 dark:hover:bg-slate-800"
           >
-            <Download className="h-4 w-4" />
-            تصدير JSON
+            {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+            تصدير PDF
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => fileInputRef.current?.click()}
-            className="gap-1.5"
+            disabled={importingPdf}
+            className="gap-1.5 dark:border-slate-700 dark:hover:bg-slate-800"
           >
-            <Upload className="h-4 w-4" />
-            استيراد JSON
+            {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+            استيراد PDF
           </Button>
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json,.json"
-            onChange={handleImportJson}
+            accept="application/pdf,.pdf"
+            onChange={handleImportPdf}
             className="hidden"
           />
         </div>
@@ -1050,6 +1333,21 @@ useEffect(() => { if (!ordersQuery.data) return; setOrders(ordersQuery.data.map(
                       >
                         <Printer className="h-4 w-4" />
                         طباعة كشف التوريد
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={exportingPdf}
+                        onClick={() => handleExportOrderPdf(order)}
+                        className="gap-1.5 dark:border-slate-700 dark:hover:bg-slate-800"
+                      >
+                        {exportingPdf ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <FileDown className="h-4 w-4" />
+                        )}
+                        تنزيل PDF
                       </Button>
                       <Button
                         type="button"
