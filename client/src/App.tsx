@@ -2,7 +2,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import ErrorBoundary from "./components/ErrorBoundary";
+import ErrorBoundary from "./components/ErrorBoundary"; import QuickApprovalsPage from "./pages/QuickApprovalsPage";
 const Home = lazy(() => import("./pages/Home"));
 const AdditionsPage = lazy(() => import("./pages/InventoryPages").then(module => ({ default: module.AdditionsPage })));
 const AlertsPage = lazy(() => import("./pages/InventoryPages").then(module => ({ default: module.AlertsPage })));
@@ -61,7 +61,7 @@ function Router() {
     <div key={location} className="page-transition">
     <Suspense fallback={<NavigationFallback />}>
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={Home} /> <Route path="/approvals" component={QuickApprovalsPage} />
       <Route path="/overview" component={Home} />
       <Route path="/items" component={ItemsPage} />
       <Route path="/inventory-audit" component={InventoryAuditPage} />
