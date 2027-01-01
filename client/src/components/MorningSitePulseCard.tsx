@@ -284,7 +284,7 @@ export function MorningSitePulseCard({
 
         <button
           type="button"
-          onClick={() => setLocation("/drafts?tab=custody")}
+          onClick={() => setLocation("/equipment-custody")}
           className="flex items-center justify-between gap-3 rounded-xl border border-[#e3ecef] bg-white/90 px-3.5 py-2.5 text-right transition hover:border-[#f0cd92] hover:bg-[#fffaf0] dark:border-[#2a515a] dark:bg-[#18313a]/80 dark:hover:border-amber-700/70 dark:hover:bg-[#2a2820]"
         >
           <div className="min-w-0">
@@ -319,7 +319,7 @@ export function MorningSitePulseCard({
 
         <button
           type="button"
-          onClick={() => setLocation("/drafts?tab=deliveries")}
+          onClick={() => setLocation("/partial-deliveries")}
           className="flex items-center justify-between gap-3 rounded-xl border border-[#e3ecef] bg-white/90 px-3.5 py-2.5 text-right transition hover:border-[#9ed1d6] hover:bg-[#f2fbfb] dark:border-[#2a515a] dark:bg-[#18313a]/80 dark:hover:border-teal-700/70 dark:hover:bg-[#17383d]"
         >
           <div className="min-w-0">
