@@ -1,6 +1,6 @@
 import { getDb } from "./db/connection";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { disbursements, items } from "../drizzle/schema";
+import { disbursements, items, itemWarehouseBalances } from "../drizzle/schema";
 
 type ItemRow = { id?: number; code: string; name: string; currentStock: unknown; unit?: string | null; unitPrice?: unknown; warehouseId?: number | null; createdAt?: Date | null; reorderLevel?: unknown };
 type DisbursementRow = { itemCode: string; quantity: unknown; unitPrice?: unknown; totalValue?: unknown; date: string; warehouseId?: number | null };
@@ -76,7 +76,35 @@ export async function getForecastRows(allowedWarehouseIds: number[] = [], settin
   const itemWhere = and(allowedWarehouseIds.length ? inArray(items.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(items.projectId, projectId) : undefined);
   const movementWhere = and(allowedWarehouseIds.length ? inArray(disbursements.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(disbursements.projectId, projectId) : undefined);
   const [itemRows, movementRows] = await Promise.all([db.select({ id: items.id, code: items.code, name: items.name, currentStock: items.currentStock, unit: items.unit, unitPrice: items.unitPrice, warehouseId: items.warehouseId, createdAt: items.createdAt, reorderLevel: items.reorderLevel }).from(items).where(itemWhere), db.select({ itemCode: disbursements.itemCode, quantity: disbursements.quantity, unitPrice: disbursements.unitPrice, totalValue: disbursements.totalValue, date: disbursements.date, warehouseId: disbursements.warehouseId }).from(disbursements).where(movementWhere)]);
-  const rows = buildForecast(itemRows, movementRows, new Date(), settings);
+  const itemIds = itemRows.map(item => item.id).filter((id): id is number => typeof id === "number");
+  const balanceRows = itemIds.length
+    ? await db
+        .select({
+          itemId: itemWarehouseBalances.itemId,
+          warehouseId: itemWarehouseBalances.warehouseId,
+          currentStock: itemWarehouseBalances.currentStock,
+        })
+        .from(itemWarehouseBalances)
+        .where(
+          allowedWarehouseIds.length
+            ? and(inArray(itemWarehouseBalances.itemId, itemIds), inArray(itemWarehouseBalances.warehouseId, allowedWarehouseIds))
+            : inArray(itemWarehouseBalances.itemId, itemIds)
+        )
+    : [];
+  const balanceMap = new Map<number, number>();
+  const hasBalanceRow = new Set<number>();
+  for (const bal of balanceRows) {
+    hasBalanceRow.add(bal.itemId);
+    const stock = Number(bal.currentStock ?? 0);
+    const scaled = Number.isFinite(stock) ? Math.round(stock * 1000) : 0;
+    balanceMap.set(bal.itemId, (balanceMap.get(bal.itemId) ?? 0) + scaled);
+  }
+  const resolvedItemsRows = itemRows.map(item =>
+    typeof item.id === "number" && hasBalanceRow.has(item.id)
+      ? { ...item, currentStock: ((balanceMap.get(item.id) ?? 0) / 1000).toFixed(3) }
+      : item
+  );
+  const rows = buildForecast(resolvedItemsRows, movementRows, new Date(), settings);
   if (!allowedWarehouseIds.length) cached = { at: Date.now(), key: cacheKey, rows };
   return rows;
 }
