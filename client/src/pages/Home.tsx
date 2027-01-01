@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RawMaterialsCalculator } from "@/components/RawMaterialsCalculator";
+import { MorningSitePulseCard } from "@/components/MorningSitePulseCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -554,6 +555,17 @@ export default function Home() {
             <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
               {cardDefinitions.map(({ key, ...card }) => <StatCard key={key} {...card} />)}
             </section>
+            <MorningSitePulseCard
+              projectId={activeProject?.id ?? null}
+              projectName={activeProject?.name}
+              lowStockCount={Number(summary.data?.stats.lowStockCount ?? 0)}
+              lowStockItems={(summary.data?.lowStock ?? []).slice(0, 5).map(item => ({
+                name: item.name,
+                code: item.code,
+                currentStock: item.currentStock,
+                unit: item.unit,
+              }))}
+            />
 
             <section className="home-surface overflow-hidden rounded-2xl border border-[#dce7ee] bg-white shadow-[0_10px_30px_rgba(18,44,84,0.055)]">
               <div className="p-4 sm:p-5">
