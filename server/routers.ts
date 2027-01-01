@@ -1,9 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { parse as parseCookie } from "cookie";
 import { z } from "zod";
+import { eq, isNull } from "drizzle-orm";
+import { additions } from "../drizzle/schema";
 import { getForecastRows, invalidateForecastCache } from "./stockForecast";
 import { buildActivityCleanupAuditDetails } from "./activityCleanup";
 import {
+  getDb,
   createAddition,
   createAdditionBatch,
   createDisbursement,
@@ -1246,6 +1249,102 @@ export const appRouter = router({
     delete: writePermissionProcedure("drafts")
       .input(z.object({ id: z.string().trim().min(1).max(100) }))
       .mutation(({ input }) => safe(() => deletePartialDeliveryOrder(input.id))),
+    autoMatches: permissionProcedure("drafts")
+      .input(z.object({ projectId: z.number().int().positive().nullable().optional() }).optional())
+      .query(({ input }) => safe(async () => {
+        const db = await getDb();
+        if (!db) return {} as Record<string, Array<{ id: string; date: string; quantity: number; permitNumber: string; note: string; isAuto: true }>>;
+        const orders = await listPartialDeliveryOrders(input?.projectId ?? null, false);
+        if (!orders.length) return {};
+        const additionRows = await db
+          .select({
+            id: additions.id,
+            itemCode: additions.itemCode,
+            itemName: additions.itemName,
+            quantity: additions.quantity,
+            date: additions.date,
+            eznNum: additions.eznNum,
+            supplier: additions.supplier,
+          })
+          .from(additions)
+          .where(input?.projectId ? eq(additions.projectId, input.projectId) : isNull(additions.projectId));
+
+        type ParsedLine = { id?: string; itemCode?: string; itemName?: string; orderedQty?: number; deliveries?: Array<{ quantity?: number; permitNumber?: string }> };
+        type ParsedOrder = { id: string; orderDate: string; supplierName: string; lines: ParsedLine[] };
+        const parsedOrders: ParsedOrder[] = orders
+          .map(order => {
+            let lines: ParsedLine[] = [];
+            try { lines = JSON.parse(order.linesJson || "[]"); } catch { lines = []; }
+            return { id: order.id, orderDate: String(order.orderDate || "").trim(), supplierName: String(order.supplierName || "").trim().toLowerCase(), lines: Array.isArray(lines) ? lines : [] };
+          })
+          .sort((a, b) => a.orderDate.localeCompare(b.orderDate));
+
+        const sortedAdditions = [...additionRows]
+          .filter(a => Number(a.quantity) > 0)
+          .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || a.id - b.id);
+
+        const remainingByKey = new Map<string, number>();
+        const manualPermitsByKey = new Map<string, Set<string>>();
+        for (const order of parsedOrders) {
+          for (const line of order.lines) {
+            const key = `${order.id}::${line.id ?? ""}`;
+            const ordered = Number(line.orderedQty ?? 0);
+            const manualDelivered = (line.deliveries ?? []).reduce((s, d) => s + (Number(d?.quantity ?? 0) || 0), 0);
+            remainingByKey.set(key, Math.max(0, Number((ordered - manualDelivered).toFixed(3))));
+            const permits = new Set<string>();
+            for (const d of line.deliveries ?? []) {
+              const p = String(d?.permitNumber ?? "").trim().toLowerCase();
+              if (p) permits.add(p);
+            }
+            manualPermitsByKey.set(key, permits);
+          }
+        }
+
+        const result: Record<string, Array<{ id: string; date: string; quantity: number; permitNumber: string; note: string; isAuto: true }>> = {};
+        for (const add of sortedAdditions) {
+          const addCode = String(add.itemCode ?? "").trim().toLowerCase();
+          const addName = String(add.itemName ?? "").trim().toLowerCase();
+          const addDate = String(add.date ?? "").trim();
+          const addPermit = String(add.eznNum ?? "").trim().toLowerCase();
+          const addSupplier = String(add.supplier ?? "").trim().toLowerCase();
+          let available = Number(add.quantity ?? 0);
+          if (!(available > 0)) continue;
+
+          for (const order of parsedOrders) {
+            if (available <= 0) break;
+            if (order.orderDate && addDate && addDate < order.orderDate) continue;
+            for (const line of order.lines) {
+              if (available <= 0) break;
+              const lineCode = String(line.itemCode ?? "").trim().toLowerCase();
+              const lineName = String(line.itemName ?? "").trim().toLowerCase();
+              const matched = lineCode ? lineCode === addCode : (Boolean(lineName) && lineName === addName);
+              if (!matched) continue;
+              const key = `${order.id}::${line.id ?? ""}`;
+              if (addPermit && manualPermitsByKey.get(key)?.has(addPermit)) {
+                available = 0;
+                break;
+              }
+              const rem = remainingByKey.get(key) ?? 0;
+              if (rem <= 0) continue;
+              const take = Number(Math.min(available, rem).toFixed(3));
+              if (take <= 0) continue;
+              remainingByKey.set(key, Number((rem - take).toFixed(3)));
+              available = Number((available - take).toFixed(3));
+              const noteParts = ["مرتبط تلقائياً من إذن إضافة"];
+              if (addSupplier && order.supplierName && add.supplier) noteParts.push(String(add.supplier).trim());
+              (result[key] ??= []).push({
+                id: `auto-${add.id}-${line.id ?? "x"}`,
+                date: addDate,
+                quantity: take,
+                permitNumber: String(add.eznNum ?? "").trim(),
+                note: noteParts.join(" • "),
+                isAuto: true,
+              });
+            }
+          }
+        }
+        return result;
+      })),
   }),
   settings: router({
     list: protectedProcedure.query(() => safe(() => listSettings())),
