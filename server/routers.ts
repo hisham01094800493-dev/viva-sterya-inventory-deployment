@@ -927,14 +927,14 @@ export const appRouter = router({
 
   alerts: router({
     smartForecast: permissionProcedure("alerts")
-      .input(z.object({ warehouseId: z.number().int().positive().nullable().optional(), severity: z.enum(["critical", "warning", "watch", "ok"]).nullable().optional(), abcClass: z.enum(["A", "B", "C"]).nullable().optional(), search: z.string().trim().max(200).optional(), page: z.number().int().positive().default(1), pageSize: z.number().int().min(5).max(100).default(25) }))
+      .input(z.object({ warehouseId: z.number().int().positive().nullable().optional(), severity: z.enum(["critical", "warning", "watch", "ok", "stagnant"]).nullable().optional(), abcClass: z.enum(["A", "B", "C"]).nullable().optional(), search: z.string().trim().max(200).optional(), hideInactiveZero: z.boolean().optional().default(true), page: z.number().int().positive().default(1), pageSize: z.number().int().min(5).max(100).default(25) }))
       .query(({ input, ctx }) => safe(async () => {
         if (input.warehouseId && ctx.permissions.allowedWarehouseIds.length && !ctx.permissions.allowedWarehouseIds.includes(input.warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية رؤية هذا المخزن" });
         const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
         const [leadTime, safetyStock] = await Promise.all([getSettingValue("forecast_lead_time_days", "7"), getSettingValue("forecast_safety_stock_days", "3")]);
         const rows = await getForecastRows(ctx.permissions.allowedWarehouseIds, { leadTimeDays: Math.max(0, Number(leadTime) || 7), safetyStockDays: Math.max(0, Number(safetyStock) || 3) }, scope.projectId);
         const search = input.search?.toLowerCase();
-        const filtered = rows.filter(row => (!input.warehouseId || row.warehouseId === input.warehouseId) && (!input.severity || row.severity === input.severity) && (!input.abcClass || row.abcClass === input.abcClass) && (!search || row.name.toLowerCase().includes(search) || row.code.toLowerCase().includes(search)));
+        const filtered = rows.filter(row => (!input.warehouseId || row.warehouseId === input.warehouseId) && (!input.hideInactiveZero || input.severity === "stagnant" || !row.isInactiveZero) && (input.severity === "stagnant" ? row.stagnant : (!input.severity || row.severity === input.severity)) && (!input.abcClass || row.abcClass === input.abcClass) && (!search || row.name.toLowerCase().includes(search) || row.code.toLowerCase().includes(search)));
         const start = (input.page - 1) * input.pageSize;
         return { rows: filtered.slice(start, start + input.pageSize), total: filtered.length, page: input.page, pageSize: input.pageSize, pageCount: Math.max(1, Math.ceil(filtered.length / input.pageSize)) };
       })),
@@ -942,7 +942,7 @@ export const appRouter = router({
       const scope = await resolveProjectScope(ctx.user.id, ctx.user.role);
       const [leadTime, safetyStock] = await Promise.all([getSettingValue("forecast_lead_time_days", "7"), getSettingValue("forecast_safety_stock_days", "3")]);
       const rows = await getForecastRows(ctx.permissions.allowedWarehouseIds, { leadTimeDays: Math.max(0, Number(leadTime) || 7), safetyStockDays: Math.max(0, Number(safetyStock) || 3) }, scope.projectId);
-      return { critical: rows.filter(row => row.severity === "critical").length, warning: rows.filter(row => row.severity === "warning").length, watch: rows.filter(row => row.severity === "watch").length, ok: rows.filter(row => row.severity === "ok").length, stagnant: rows.filter(row => row.stagnant).length, suggestedValue: rows.reduce((sum, row) => sum + row.suggestedOrderQty * row.consumptionValue90 / Math.max(1, row.dailyRate90 * 90), 0) };
+      return { critical: rows.filter(row => row.severity === "critical").length, criticalActive: rows.filter(row => row.severity === "critical" && !row.isInactiveZero).length, inactiveZero: rows.filter(row => row.isInactiveZero).length, warning: rows.filter(row => row.severity === "warning").length, watch: rows.filter(row => row.severity === "watch").length, ok: rows.filter(row => row.severity === "ok").length, stagnant: rows.filter(row => row.stagnant).length, suggestedValue: rows.reduce((sum, row) => sum + row.suggestedOrderQty * row.consumptionValue90 / Math.max(1, row.dailyRate90 * 90), 0) };
     })),
   }),
 
