@@ -2,10 +2,10 @@ import { getDb } from "./db/connection";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { disbursements, items } from "../drizzle/schema";
 
-type ItemRow = { id: number; code: string; name: string; currentStock: unknown; unit?: string | null; unitPrice?: unknown; warehouseId?: number | null; createdAt?: Date | null };
+type ItemRow = { id?: number; code: string; name: string; currentStock: unknown; unit?: string | null; unitPrice?: unknown; warehouseId?: number | null; createdAt?: Date | null; reorderLevel?: unknown };
 type DisbursementRow = { itemCode: string; quantity: unknown; unitPrice?: unknown; totalValue?: unknown; date: string; warehouseId?: number | null };
 export type ForecastSeverity = "critical" | "warning" | "watch" | "ok";
-export type ForecastRow = { code: string; name: string; unit: string | null; currentStock: number; dailyRate: number; dailyRate30: number; dailyRate90: number; daysOfCover: number | null; severity: ForecastSeverity; suggestedOrderQty: number; abcClass: "A" | "B" | "C"; lastDisbursementDate: string | null; lowConfidence: boolean; stagnant: boolean; warehouseId: number | null; consumptionValue90: number; outlierQuantity90: number };
+export type ForecastRow = { id?: number; code: string; name: string; unit: string | null; currentStock: number; dailyRate: number; dailyRate30: number; dailyRate90: number; daysOfCover: number | null; severity: ForecastSeverity; suggestedOrderQty: number; abcClass: "A" | "B" | "C"; lastDisbursementDate: string | null; lowConfidence: boolean; stagnant: boolean; warehouseId: number | null; consumptionValue90: number; outlierQuantity90: number; reorderLevel?: number; daysSinceLastDisbursement?: number | null; isInactiveZero?: boolean };
 export type ForecastSettings = { leadTimeDays: number; safetyStockDays: number };
 
 const DAY = 86_400_000;
@@ -57,10 +57,13 @@ export function buildForecast(itemsRows: ItemRow[], movementRows: DisbursementRo
     const lowConfidence = !item.createdAt || (end - new Date(item.createdAt).getTime()) < 30 * DAY;
     const dailyRate = lowConfidence && recent90 === 0 ? recent30 : (recent30 * 0.6 + recent90 * 0.4);
     const currentStock = asNumber(item.currentStock); const daysOfCover = dailyRate > 0 ? currentStock / dailyRate : null;
+    const reorderLevel = asNumber(item.reorderLevel);
+    const daysSinceLastDisbursement = lastDate ? Math.max(0, Math.floor((end - lastDate.getTime()) / DAY)) : null;
+    const isInactiveZero = currentStock <= 0 && reorderLevel <= 0 && (!lastDate || lastDate.getTime() < start90);
     const severity = classifySeverity(daysOfCover, currentStock);
     const suggestedOrderQty = Math.max(0, Math.ceil(dailyRate * (settings.leadTimeDays + settings.safetyStockDays) - currentStock));
     const stagnant = currentStock > 0 && (!lastDate || lastDate.getTime() < start90);
-    return { code: item.code, name: item.name, unit: item.unit ?? null, currentStock, dailyRate, dailyRate30: recent30, dailyRate90: recent90, daysOfCover, severity, suggestedOrderQty, abcClass: abc.get(item.code) ?? "C", lastDisbursementDate: lastDate ? dateKey(lastDate) : null, lowConfidence, stagnant, warehouseId: item.warehouseId ?? null, consumptionValue90: movements.reduce((sum, row) => sum + row.value, 0), outlierQuantity90: quantities.filter(quantity => deviation > 0 && quantity > average + 3 * deviation).reduce((sum, quantity) => sum + quantity, 0) } satisfies ForecastRow;
+    return { id: item.id, code: item.code, name: item.name, unit: item.unit ?? null, currentStock, dailyRate, dailyRate30: recent30, dailyRate90: recent90, daysOfCover, severity, suggestedOrderQty, abcClass: abc.get(item.code) ?? "C", lastDisbursementDate: lastDate ? dateKey(lastDate) : null, lowConfidence, stagnant, warehouseId: item.warehouseId ?? null, consumptionValue90: movements.reduce((sum, row) => sum + row.value, 0), outlierQuantity90: quantities.filter(quantity => deviation > 0 && quantity > average + 3 * deviation).reduce((sum, quantity) => sum + quantity, 0), reorderLevel, daysSinceLastDisbursement, isInactiveZero } satisfies ForecastRow;
   }).sort((a, b) => ({ critical: 0, warning: 1, watch: 2, ok: 3 }[a.severity] - ({ critical: 0, warning: 1, watch: 2, ok: 3 }[b.severity]) || Number(a.daysOfCover ?? -1) - Number(b.daysOfCover ?? -1) || a.name.localeCompare(b.name, "ar")));
 }
 let cached: { at: number; key: string; rows: ForecastRow[] } | null = null;
@@ -72,7 +75,7 @@ export async function getForecastRows(allowedWarehouseIds: number[] = [], settin
   if (!db) return [];
   const itemWhere = and(allowedWarehouseIds.length ? inArray(items.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(items.projectId, projectId) : undefined);
   const movementWhere = and(allowedWarehouseIds.length ? inArray(disbursements.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(disbursements.projectId, projectId) : undefined);
-  const [itemRows, movementRows] = await Promise.all([db.select().from(items).where(itemWhere), db.select({ itemCode: disbursements.itemCode, quantity: disbursements.quantity, unitPrice: disbursements.unitPrice, totalValue: disbursements.totalValue, date: disbursements.date, warehouseId: disbursements.warehouseId }).from(disbursements).where(movementWhere)]);
+  const [itemRows, movementRows] = await Promise.all([db.select({ id: items.id, code: items.code, name: items.name, currentStock: items.currentStock, unit: items.unit, unitPrice: items.unitPrice, warehouseId: items.warehouseId, createdAt: items.createdAt, reorderLevel: items.reorderLevel }).from(items).where(itemWhere), db.select({ itemCode: disbursements.itemCode, quantity: disbursements.quantity, unitPrice: disbursements.unitPrice, totalValue: disbursements.totalValue, date: disbursements.date, warehouseId: disbursements.warehouseId }).from(disbursements).where(movementWhere)]);
   const rows = buildForecast(itemRows, movementRows, new Date(), settings);
   if (!allowedWarehouseIds.length) cached = { at: Date.now(), key: cacheKey, rows };
   return rows;
