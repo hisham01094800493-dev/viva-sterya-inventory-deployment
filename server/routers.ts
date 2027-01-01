@@ -875,7 +875,7 @@ export const appRouter = router({
           const visibleRows = permissions.allowedWarehouseIds.length ? rows.filter(row => canViewWarehouse(permissions.allowedWarehouseIds, row.warehouseId)) : rows;
           const thresholdPercentage = Math.min(100, Math.max(0, Number(configuredThreshold) || 20));
           if (input.warehouseId && !canViewWarehouse(permissions.allowedWarehouseIds, input.warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "لا تملك صلاحية رؤية هذا المخزن" });
-          return getMovementAnalytics(visibleRows, thresholdPercentage, input.warehouseId, permissions.allowedWarehouseIds);
+          return getMovementAnalytics(visibleRows, thresholdPercentage, input.warehouseId, permissions.allowedWarehouseIds, scope.projectId);
         }),
       ),
     summary: permissionProcedure("dashboard").query(async ({ ctx }) =>
@@ -908,7 +908,7 @@ export const appRouter = router({
           counts.set(warehouseId, (counts.get(warehouseId) ?? 0) + 1);
           return counts;
         }, new Map<number | null, number>()).entries()).map(([warehouseId, count]) => ({ warehouseId, count }));
-        const analytics = await getMovementAnalytics(visibleRows, thresholdPercentage, null, permissions.allowedWarehouseIds);
+        const analytics = await getMovementAnalytics(visibleRows, thresholdPercentage, null, permissions.allowedWarehouseIds, scope.projectId);
         return {
           stats: {
             totalItems: visibleRows.length,
