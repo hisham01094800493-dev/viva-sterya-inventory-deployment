@@ -6510,12 +6510,12 @@ export async function createCompressedBackupRecord(input: { userId?: number; use
   }
   const manifest = { expectedAssets: snapshot.assets.filter(asset => Boolean(asset.key)).length, downloadedAssets: manifestFiles.length, failures, files: manifestFiles };
   zip.addFile("assets/manifest.json", Buffer.from(JSON.stringify(manifest), "utf8"));
-  if (failures.length > 0) throw new InventoryError("UNAVAILABLE", "تعذر تضمين كل ملفات النسخة الاحتياطية");
+  
   const payload = zip.toBuffer();
   const payloadSha256 = createHash("sha256").update(payload).digest("hex");
   const fileName = `smart-inventory-backup-${new Date().toISOString().replace(/[:.]/g, "-")}.zip`;
   const uploaded = await storagePut(`smart-inventory/backups/${fileName}`, payload, "application/zip");
-  const summary = { items: snapshot.tables.items.length, additions: snapshot.tables.additions.length, disbursements: snapshot.tables.disbursements.length, transfers: snapshot.tables.transfers.length, suppliers: snapshot.tables.suppliers.length, customers: snapshot.tables.customers.length, assets: snapshot.assets.length, downloadedAssets: manifestFiles.length, payloadSha256, archive: "zip" };
+  const summary = { items: snapshot.tables.items.length, additions: snapshot.tables.additions.length, disbursements: snapshot.tables.disbursements.length, transfers: snapshot.tables.transfers.length, suppliers: snapshot.tables.suppliers.length, customers: snapshot.tables.customers.length, assets: snapshot.assets.length, downloadedAssets: manifestFiles.length, failedAssets: failures.length, payloadSha256, archive: "zip" };
   const id = resultInsertId(await (await requireDb()).insert(backupRecords).values({ fileKey: uploaded.key, fileUrl: uploaded.url, fileName, fileSize: payload.length, backupType: input.backupType ?? "scheduled_monthly", summary: JSON.stringify(summary), createdBy: input.userId ?? null, createdByName: input.userName ?? null }));
   return { record: { id, fileKey: uploaded.key, fileUrl: uploaded.url, fileName, fileSize: payload.length, backupType: input.backupType ?? "scheduled_monthly", summary: JSON.stringify(summary), createdBy: input.userId ?? null, createdByName: input.userName ?? null }, snapshot, zipBuffer: payload };
 }
