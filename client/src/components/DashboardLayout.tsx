@@ -35,7 +35,7 @@ import {
   SlidersHorizontal,
   ClipboardList,
   FilePenLine,
-  Command,
+  Command, ScanBarcode, PackagePlus, PackageMinus, CalendarCheck2, BarChart3, BadgeCheck,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -277,7 +277,7 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton type="button" onClick={() => toggleGroup(group.id)} tooltip={group.label} className={`smart-interactive group h-14 rounded-2xl px-3 text-[13px] font-black transition-all duration-200 ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${groupActive ? "smart-sidebar-group-trigger-active" : ""}`} aria-expanded={groupExpanded}>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all lg:h-10 lg:w-10 ${SIDEBAR_VISUAL_CLASSES.icon}`}><GroupIcon className="h-[18px] w-[18px] lg:h-5 lg:w-5" /></span>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all lg:h-10 lg:w-10 ${SIDEBAR_VISUAL_CLASSES.icon}`}><GroupIcon strokeWidth={1.9} className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105 lg:h-5 lg:w-5" /></span>
               <span className="min-w-0 flex-1 text-right"><span className="block truncate">{group.label}</span><span className="mt-0.5 block truncate text-[10px] font-semibold opacity-65">{group.description}</span></span>
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${groupExpanded ? "rotate-180" : ""}`} />
             </SidebarMenuButton>
@@ -289,8 +289,8 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
               const ItemIcon = item.icon;
               const active = isNavigationPathActive(item.path, location);
               return <SidebarMenuItem key={item.path}>
-                <SidebarMenuButton type="button" isActive={active} onClick={() => navigateItem(item.path)} tooltip={item.label} aria-current={active ? "page" : undefined} className={`smart-interactive h-10 rounded-xl px-3 text-xs font-bold ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${active ? SIDEBAR_VISUAL_CLASSES.activeNavigationItem : ""} ${pressedPath === item.path ? "smart-sidebar-click-flash" : ""}`}>
-                  <span className="smart-sidebar-subicon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg lg:h-7 lg:w-7"><ItemIcon className="h-3.5 w-3.5 lg:h-4 lg:w-4" /></span><span className="truncate">{item.label}</span>
+                <SidebarMenuButton type="button" isActive={active} onClick={() => navigateItem(item.path)} tooltip={item.label} aria-current={active ? "page" : undefined} className={`smart-interactive group h-10 rounded-xl px-3 text-xs font-bold ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${active ? SIDEBAR_VISUAL_CLASSES.activeNavigationItem : ""} ${pressedPath === item.path ? "smart-sidebar-click-flash" : ""}`}>
+                  <span className="smart-sidebar-subicon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg lg:h-7 lg:w-7"><ItemIcon strokeWidth={1.9} className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-105 lg:h-4 lg:w-4" /></span><span className="truncate">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>;
             })}
@@ -303,22 +303,22 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
 
 const menuItems = [
   { icon: LayoutDashboard, label: "نظرة عامة", path: "/" },
-  { icon: Package, label: "المخزون", path: "/items" },
-  { icon: ClipboardList, label: "تقرير الجرد الشامل", path: "/inventory-audit" },
-  { icon: ArrowDownToLine, label: "إضافات المخزون", path: "/additions" },
-  { icon: ArrowUpFromLine, label: "أذونات الصرف", path: "/disbursements" },
-  { icon: Building2, label: "الأذونات المسجلة اليوم", path: "/project-work-center" },
+  { icon: Boxes, label: "المخزون", path: "/items" },
+  { icon: ScanBarcode, label: "تقرير الجرد الشامل", path: "/inventory-audit" },
+  { icon: PackagePlus, label: "إضافات المخزون", path: "/additions" },
+  { icon: PackageMinus, label: "أذونات الصرف", path: "/disbursements" },
+  { icon: CalendarCheck2, label: "الأذونات المسجلة اليوم", path: "/project-work-center" },
   { icon: ArrowLeftRight, label: "التحويلات والمرتجعات", path: "/transfers" },
   { icon: BellRing, label: "التنبيهات", path: "/alerts" },
-  { icon: MessageCircle, label: "محادثات فريق العمل", path: "/chat" },
-  { icon: FileBarChart, label: "التقارير", path: "/reports" },
-  { icon: FileBarChart, label: "مقارنة المباني والتكاليف", path: "/building-costs" },
-  { icon: ClipboardCheck, label: "التسويات المخزنية", path: "/stock-adjustments" },
+  { icon: MessagesSquare, label: "محادثات فريق العمل", path: "/chat" },
+  { icon: BarChart3, label: "التقارير", path: "/reports" },
+  { icon: Building2, label: "مقارنة المباني والتكاليف", path: "/building-costs" },
+  { icon: SlidersHorizontal, label: "التسويات المخزنية", path: "/stock-adjustments" },
   { icon: Settings2, label: "الإعدادات", path: "/settings" },
   { icon: FilePenLine, label: "المسودات", path: "/drafts" },
 { icon: Wrench, label: "متابعة عُهد العدد والأجهزة", path: "/equipment-custody" },
-  { icon: PackageCheck, label: "متابعة التوريدات الجزئية", path: "/partial-deliveries" },
-  { icon: ClipboardCheck, label: "طلبات الاعتماد", path: "/approvals" },
+  { icon: Truck, label: "متابعة التوريدات الجزئية", path: "/partial-deliveries" },
+  { icon: BadgeCheck, label: "طلبات الاعتماد", path: "/approvals" },
 ];
 
 export function buildMobileNavigationItems(): NavigationItem[] {
@@ -538,7 +538,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate }: { items: Navi
         {items.slice(0, 6).map(item => {
           const Icon = item.icon;
           const active = isNavigationPathActive(item.path, activePath);
-          return <button key={item.path} type="button" onClick={() => { closePanel(); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileHint ?? item.label} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-black transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] ${active ? "border-[#36d6c3] bg-[#e8f7f6] text-[#0d4f62] dark:bg-cyan-950/60 dark:text-cyan-100" : "border-[#dce7ee] bg-white text-[#31566a] hover:border-[#8fd1d0] hover:bg-[#f4fafb] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}><Icon aria-hidden="true" className="h-5 w-5" /><span className="truncate">{item.mobileLabel ?? item.label}</span></button>;
+          return <button key={item.path} type="button" onClick={() => { closePanel(); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileHint ?? item.label} className={`group flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-black transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] ${active ? "border-[#36d6c3] bg-[#e8f7f6] text-[#0d4f62] dark:bg-cyan-950/60 dark:text-cyan-100" : "border-[#dce7ee] bg-white text-[#31566a] hover:border-[#8fd1d0] hover:bg-[#f4fafb] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}><Icon aria-hidden="true" strokeWidth={1.9} className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" /><span className="truncate">{item.mobileLabel ?? item.label}</span></button>;
         })}
       </div>
     </div>
