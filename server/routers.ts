@@ -164,7 +164,7 @@ import {
   getNextWeeklyBackupExecution,
   saveBackupVerificationSchedule,
   cleanupExpiredBackupRecords,
-  sendBackupEmailTest,
+  sendBackupEmailTest, sendCompressedBackupEmail,
   listUserDrafts,
   createUserDraft,
   updateUserDraft,
@@ -1042,7 +1042,7 @@ export const appRouter = router({
       await createAuditLog({ userId: ctx.user.id, userName: ctx.user.name, action: "send_backup_email_test", entity: "backup", details: { recipient: result.recipient } });
       return result;
     }),
-    backupVerificationSetSchedule: adminProcedure.input(z.object({ enabled: z.boolean(), cronExpression: z.string().trim().regex(/^\S+(?:\s+\S+){5}$/, "صيغة الجدولة يجب أن تحتوي 6 حقول").default("0 0 2 * * 0") })).mutation(async ({ input, ctx }) => {
+    sendCompressedBackupEmail: adminProcedure.mutation(({ ctx }) => safe(() => sendCompressedBackupEmail({ id: ctx.user.id, name: ctx.user.name ?? undefined }))), backupVerificationSetSchedule: adminProcedure.input(z.object({ enabled: z.boolean(), cronExpression: z.string().trim().regex(/^\S+(?:\s+\S+){5}$/, "صيغة الجدولة يجب أن تحتوي 6 حقول").default("0 0 2 * * 0") })).mutation(async ({ input, ctx }) => {
       const config = await safe(() => getBackupVerificationConfig());
       if (!input.enabled && !config?.scheduleCronTaskUid) return { config: null, nextExecutionAt: null };
       const localSchedule = Boolean(config?.scheduleCronTaskUid?.startsWith("local:")) || !process.env.BUILT_IN_FORGE_API_URL || !process.env.BUILT_IN_FORGE_API_KEY;
