@@ -271,7 +271,7 @@ async function applyStockDelta(
   options: { allowNegativeCurrent?: boolean } = {}
 ) {
   const next = calculateStockDelta(item, deltas, options);
-  await tx.update(items).set(next).where(eq(items.id, item.id));
+  await tx.update(items).set(next).where(eq(items.id, item.id)); return { ...item, ...next };
 }
 
 function normalizeItemCode(code: string) {
@@ -3427,7 +3427,7 @@ export async function createAdditionBatch(input: {
       const item = lockedItems.get(line.itemCode);
       const unitPrice = toMoneyScaled(line.unitPrice ?? item.unitPrice);
       const totalValue = calculateTotalValue(unitPrice, line.quantity);
-      await applyStockDelta(tx, item, { incoming: line.quantity, outgoing: 0, current: line.quantity });
+      const updatedItem = await applyStockDelta(tx, item, { incoming: line.quantity, outgoing: 0, current: line.quantity }); lockedItems.set(line.itemCode, updatedItem);
       const warehouse = warehouses[index];
       await applyWarehouseBalanceDelta(tx, item.id, warehouse.id, line.quantity);
       const insertResult = await tx.insert(additions).values({
@@ -5298,7 +5298,7 @@ async function applyTransferWarehouseEffect(
       input.toStore,
       input.projectId
     );
-    await applyStockDelta(
+    const updatedItem = await applyStockDelta(
       tx,
       item,
       getCustomerReturnStockDelta(input.quantity)
@@ -5311,7 +5311,7 @@ async function applyTransferWarehouseEffect(
     );
     return {
       fromWarehouseId: input.fromWarehouseId ?? null,
-      toWarehouseId: destination.id,
+      toWarehouseId: destination.id, updatedItem,
     };
   }
   return {
@@ -5491,7 +5491,7 @@ export async function updateTransfer(input: {
       lockedItems.set(code, await getItemForUpdate(tx, code, old.projectId));
 
     if (stockAffectingChange && (old.fromWarehouseId || old.toWarehouseId)) {
-      await applyTransferWarehouseEffect(tx, lockedItems.get(oldCode), {
+      const reversedEffect = await applyTransferWarehouseEffect(tx, lockedItems.get(oldCode), {
         transferType: old.transferType,
         fromWarehouseId: old.fromWarehouseId,
         toWarehouseId: old.toWarehouseId,
@@ -5499,7 +5499,7 @@ export async function updateTransfer(input: {
         toCustomerId: old.toCustomerId,
         quantity: -oldQuantity,
         projectId: old.projectId,
-      });
+      }); if ("updatedItem" in reversedEffect && reversedEffect.updatedItem) lockedItems.set(oldCode, reversedEffect.updatedItem);
     }
     if (stockAffectingChange && (nextFromWarehouseId || nextToWarehouseId)) {
       await applyTransferWarehouseEffect(tx, lockedItems.get(nextCode), {
