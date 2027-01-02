@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { trpc } from "@/lib/trpc";
 
 export interface EquipmentCustodyTrackerProps {
   projectId: number | null;
@@ -114,7 +115,10 @@ export function EquipmentCustodyTracker({
   const todayIso = useMemo(() => getTodayIso(), []);
   const storageKey = useMemo(() => getStorageKey(projectId), [projectId]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
+  const custodyListQuery = trpc.custody.list.useQuery({ projectId: projectId ?? null });
+const custodySaveMutation = trpc.custody.save.useMutation({ onSuccess: () => void custodyListQuery.refetch(), onError: err => toast.error(err.message || "تعذر الحفظ في قاعدة البيانات") });
+  const lastSavedRef = useRef<string | null>(null);
+  const [legacyLocalRecords, setLegacyLocalRecords] = useState<EquipmentCustodyRecord[]>([]);
   const [records, setRecords] = useState<EquipmentCustodyRecord[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
 
@@ -154,7 +158,56 @@ export function EquipmentCustodyTracker({
       setHasLoaded(true);
     }
   }, [storageKey, todayIso]);
+  useEffect(() => {
+    if (!Array.isArray(custodyListQuery.data)) return;
+    if (custodyListQuery.data.length > 0) {
+      const normalized = custodyListQuery.data
+        .filter(isValidRecord)
+        .map((r) => normalizeRecord(r, todayIso));
+      lastSavedRef.current = JSON.stringify(normalized);
+      setRecords(normalized);
+      setLegacyLocalRecords([]);
+      return;
+    }
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(isValidRecord).map((r) => normalizeRecord(r, todayIso));
+          if (valid.length > 0) {
+            setLegacyLocalRecords(valid);
+            return;
+          }
+        }
+      }
+    } catch {
+      // ignore localStorage read errors
+    }
+    setLegacyLocalRecords([]);
+  }, [custodyListQuery.data, storageKey, todayIso]);
 
+  function persistRecords(next: EquipmentCustodyRecord[]) {
+    const serialized = JSON.stringify(next);
+    if (lastSavedRef.current === serialized) return;
+    lastSavedRef.current = serialized;
+    setRecords(next);
+    try {
+      window.localStorage.setItem(storageKey, serialized);
+    } catch {
+      toast.error("تعذر حفظ بيانات العُهد محلياً.");
+    }
+    custodySaveMutation.mutate({ projectId: projectId ?? null, records: next });
+  }
+
+  function handleMigrateLegacy() {
+    if (legacyLocalRecords.length === 0) return;
+    const toMigrate = legacyLocalRecords;
+    setLegacyLocalRecords([]);
+    persistRecords(toMigrate);
+    toast.success(`تم ترحيل ${toMigrate.length} عهدة إلى قاعدة البيانات.`);
+  }
+  
   useEffect(() => {
     if (!hasLoaded) return;
     try {
@@ -230,7 +283,7 @@ export function EquipmentCustodyTracker({
       notes: notes.trim(),
     };
 
-    setRecords((prev) => [newRecord, ...prev]);
+    persistRecords([newRecord, ...records]);
     setEquipmentName("");
     setSerialCode("");
     setHolderName("");
@@ -242,8 +295,8 @@ export function EquipmentCustodyTracker({
   }
 
   function handleMarkReturned(id: string) {
-    setRecords((prev) =>
-      prev.map((r) =>
+    persistRecords(
+      records.map((r) =>
         r.id === id ? { ...r, status: "returned", returnedDate: todayIso } : r
       )
     );
@@ -279,9 +332,9 @@ export function EquipmentCustodyTracker({
         : `نُقلت من ${record.holderName}`,
     };
 
-    setRecords((prev) => [
+    persistRecords( [
       newRecord,
-      ...prev.map((r) =>
+      ...records.map((r) =>
         r.id === record.id
           ? { ...r, status: "transferred" as const, transferredTo: targetName }
           : r
@@ -298,7 +351,7 @@ export function EquipmentCustodyTracker({
       `هل أنت متأكد من حذف عهدة "${record.equipmentName}" للمستلم "${record.holderName}"؟`
     );
     if (!confirmed) return;
-    setRecords((prev) => prev.filter((r) => r.id !== record.id));
+    persistRecords( records.filter((r) => r.id !== record.id));
     if (transferringId === record.id) {
       setTransferringId(null);
     }
@@ -340,7 +393,7 @@ export function EquipmentCustodyTracker({
           return;
         }
         const valid = parsed.filter(isValidRecord).map((r) => normalizeRecord(r, todayIso));
-        setRecords(valid);
+        persistRecords(valid);
         toast.success(`تم استيراد ${valid.length} سجل عهدة بنجاح.`);
       } catch {
         toast.error("تعذر قراءة ملف JSON.");
@@ -542,7 +595,25 @@ export function EquipmentCustodyTracker({
           />
         </div>
       </div>
-
+      {Array.isArray(custodyListQuery.data) &&
+      custodyListQuery.data.length === 0 &&
+      legacyLocalRecords.length > 0 ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-100">
+          <span>
+            توجد {legacyLocalRecords.length} عهدة محفوظة على هذا الجهاز — نقلها لقاعدة البيانات
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            disabled={custodySaveMutation.isPending}
+            className="bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+            onClick={handleMigrateLegacy}
+          >
+            ترحيل الآن
+          </Button>
+        </div>
+      ) : null}
+      
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="border-slate-200 dark:border-slate-800 dark:bg-slate-900">
           <CardContent className="p-4">
