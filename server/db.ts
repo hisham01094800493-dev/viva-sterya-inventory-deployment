@@ -5688,8 +5688,8 @@ export function isPersistentMovementAuditEntity(entity: string) {
   return ["addition", "disbursement", "transfer"].includes(entity);
 }
 
-export async function clearAuditLogs() {
-  const db = await requireDb();
+export async function clearAuditLogs(options?: { includeMovements?: boolean }) {
+  const db = await requireDb(); if (options?.includeMovements === true) { const result = await db.delete(auditLogs); return { deleted: Number(result[0]?.affectedRows ?? 0), preservedMovementRecords: false }; }
   const result = await db.delete(auditLogs).where(not(inArray(auditLogs.entity, ["addition", "disbursement", "transfer"])));
   return { deleted: Number(result[0]?.affectedRows ?? 0), preservedMovementRecords: true };
 }
