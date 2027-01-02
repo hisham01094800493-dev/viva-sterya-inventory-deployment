@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { trpc } from "@/lib/trpc";
 
 export interface MorningSitePulseCardProps {
   projectId: number | null;
@@ -69,9 +70,9 @@ function readJsonArray<T>(key: string): T[] {
   }
 }
 
-function computePulseCounts(projectId: number | null, todayIso: string): PulseCounts {
+function computePulseCounts(projectId: number | null, todayIso: string, serverCustodyRecords?: CustodyLikeRecord[]): PulseCounts {
   const scope = projectId ?? "global";
-  const custodyRecords = readJsonArray<CustodyLikeRecord>(
+  const custodyRecords = Array.isArray(serverCustodyRecords) ? serverCustodyRecords : readJsonArray<CustodyLikeRecord>(
     `viva-equipment-custody-v1:${scope}`
   );
 
@@ -131,16 +132,18 @@ export function MorningSitePulseCard({
 }: MorningSitePulseCardProps) {
   const [, setLocation] = useLocation();
   const todayIso = useMemo(() => getTodayIso(), []);
+  const custodyQuery = trpc.custody.list.useQuery({ projectId: projectId ?? null });
+  const serverCustodyRecords = Array.isArray(custodyQuery.data) ? (custodyQuery.data as CustodyLikeRecord[]) : undefined;
   const [counts, setCounts] = useState<PulseCounts>(() =>
-    computePulseCounts(projectId, todayIso)
+    computePulseCounts(projectId, todayIso, serverCustodyRecords)
   );
 
   useEffect(() => {
-    const refresh = () => setCounts(computePulseCounts(projectId, todayIso));
+    const refresh = () => setCounts(computePulseCounts(projectId, todayIso, serverCustodyRecords));
     refresh();
     window.addEventListener("storage", refresh);
     return () => window.removeEventListener("storage", refresh);
-  }, [projectId, todayIso]);
+  }, [projectId, todayIso, serverCustodyRecords]);
 
   const safeLowStockCount = Math.max(0, Number(lowStockCount) || 0);
 
