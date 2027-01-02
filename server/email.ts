@@ -75,26 +75,11 @@ export async function verifyConfiguredSmtp() {
 
 
 
-
-
-export async function sendConfiguredEmail(input: { subject: string; html: string; recipients: string[] }) {
+export async function sendConfiguredEmail(input: { subject: string; html: string; recipients: string[]; attachments?: Array<{ filename: string; content: Buffer; contentType?: string }> }) {
   const configured = await smtpTransport();
   const recipients = Array.from(new Set(input.recipients.map(value => value.trim()).filter(Boolean)));
   if (!configured || !recipients.length) return false;
-  await configured.transport.sendMail({ from: configured.from, to: recipients.join(","), subject: input.subject, html: input.html });
+  await configured.transport.sendMail({ from: configured.from, to: recipients.join(","), subject: input.subject, html: input.html, ...(input.attachments?.length ? { attachments: input.attachments } : {}) });
   return true;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
