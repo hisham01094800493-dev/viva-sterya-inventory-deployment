@@ -152,8 +152,8 @@ function CommandPalette({ onNavigate, canCreateItems }: { onNavigate: (path: str
   return <><Button type="button" variant="outline" onClick={() => setOpen(true)} className="hidden h-9 items-center gap-2 rounded-xl border-[#b9d4d9] bg-white/80 px-3 text-xs font-black text-[#0d4f62] shadow-sm sm:inline-flex" aria-label="فتح لوحة الأوامر" title="لوحة الأوامر — Ctrl+K"><Command className="h-4 w-4" /><span>لوحة الأوامر</span><CommandShortcut className="mr-1 hidden text-[10px] sm:inline">Ctrl K</CommandShortcut></Button><CommandDialog open={open} onOpenChange={setOpen} title="لوحة أوامر Smart Inventory" description="ابحث عن شاشة أو إجراء بسرعة" className="max-w-xl rounded-2xl border-[#b9d4d9] dark:border-cyan-900 dark:bg-slate-950"><CommandInput placeholder="اكتب اسم الشاشة أو الإجراء..." /><CommandList dir="rtl" className="max-h-[min(60vh,420px)] p-2"><CommandEmpty className="py-10 text-sm text-slate-500">لا توجد نتيجة مطابقة.</CommandEmpty><CommandGroup heading="الوصول السريع">{commands.map(item => { const Icon = item.icon; return <CommandItem key={item.path} value={`${item.label} ${item.hint}`} onSelect={() => go(item.path)} className="rounded-xl py-3 text-right dark:data-[selected=true]:bg-slate-800"><Icon className="h-4 w-4 text-[#0d7180]" /><span className="min-w-0 flex-1"><strong className="block font-black text-[#102a43] dark:text-slate-100">{item.label}</strong><small className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{item.hint}</small></span><CommandShortcut>↵</CommandShortcut></CommandItem>; })}</CommandGroup></CommandList></CommandDialog></>;
 }
 
-type NavigationItem = { icon: React.ComponentType<{ className?: string }>; label: string; path: string; mobileLabel?: string; mobileHint?: string };
-export type NavigationGroup = { id: string; icon: React.ComponentType<{ className?: string }>; label: string; description: string; items: NavigationItem[] };
+type NavigationItem = { icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean | "true" | "false" }>; label: string; path: string; mobileLabel?: string; mobileHint?: string };
+export type NavigationGroup = { id: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number; "aria-hidden"?: boolean | "true" | "false" }>; label: string; description: string; items: NavigationItem[] };
 type PreviewPermissions = { userId: number; userName?: string | null; userEmail?: string | null; allowedScreens: string[]; allowedReports: string[]; readOnly: boolean };
 const MOVEMENT_FINANCIAL_PERMISSION = "warehouse-financial-details";
 const MOVEMENT_FINANCIAL_PREFERENCE_KEY = "movement-financial-columns-v1";
@@ -227,7 +227,7 @@ export function WarehouseNavigationList({ items, activePath, onNavigate, darkMod
               tooltip={item.label}
               className={`smart-interactive group h-12 rounded-2xl px-3 text-[13px] font-black transition-all duration-200 ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${active ? SIDEBAR_VISUAL_CLASSES.activeNavigationItem : ""}`}
             >
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${SIDEBAR_VISUAL_CLASSES.icon}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${SIDEBAR_VISUAL_CLASSES.icon} dark:bg-teal-950/60 dark:text-teal-200`}>
                 <Icon className="h-5 w-5" />
               </span>
               <span>{item.label}</span>
@@ -277,7 +277,7 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton type="button" onClick={() => toggleGroup(group.id)} tooltip={group.label} className={`smart-interactive group h-14 rounded-2xl px-3 text-[13px] font-black transition-all duration-200 ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${groupActive ? "smart-sidebar-group-trigger-active" : ""}`} aria-expanded={groupExpanded}>
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all lg:h-10 lg:w-10 ${SIDEBAR_VISUAL_CLASSES.icon}`}><GroupIcon strokeWidth={1.9} className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105 lg:h-5 lg:w-5" /></span>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all lg:h-10 lg:w-10 ${SIDEBAR_VISUAL_CLASSES.icon} dark:bg-teal-950/60 dark:text-teal-200`}><GroupIcon strokeWidth={1.9} className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105 lg:h-5 lg:w-5" /></span>
               <span className="min-w-0 flex-1 text-right"><span className="block truncate">{group.label}</span><span className="mt-0.5 block truncate text-[10px] font-semibold opacity-65">{group.description}</span></span>
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${groupExpanded ? "rotate-180" : ""}`} />
             </SidebarMenuButton>
@@ -290,7 +290,7 @@ function GroupedNavigation({ groups, location, isCollapsed, onNavigate, onExpand
               const active = isNavigationPathActive(item.path, location);
               return <SidebarMenuItem key={item.path}>
                 <SidebarMenuButton type="button" isActive={active} onClick={() => navigateItem(item.path)} tooltip={item.label} aria-current={active ? "page" : undefined} className={`smart-interactive group h-10 rounded-xl px-3 text-xs font-bold ${SIDEBAR_VISUAL_CLASSES.navigationItem} ${active ? SIDEBAR_VISUAL_CLASSES.activeNavigationItem : ""} ${pressedPath === item.path ? "smart-sidebar-click-flash" : ""}`}>
-                  <span className="smart-sidebar-subicon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg lg:h-7 lg:w-7"><ItemIcon strokeWidth={1.9} className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-105 lg:h-4 lg:w-4" /></span><span className="truncate">{item.label}</span>
+                  <span className="smart-sidebar-subicon flex h-6 w-6 shrink-0 items-center justify-center rounded-lg lg:h-7 lg:w-7 dark:bg-teal-950/60 dark:text-teal-200"><ItemIcon strokeWidth={1.9} className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-105 lg:h-4 lg:w-4" /></span><span className="truncate">{item.label}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>;
             })}
@@ -538,7 +538,7 @@ function MobileBottomNavigation({ items, activePath, onNavigate }: { items: Navi
         {items.slice(0, 6).map(item => {
           const Icon = item.icon;
           const active = isNavigationPathActive(item.path, activePath);
-          return <button key={item.path} type="button" onClick={() => { closePanel(); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileHint ?? item.label} className={`group flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-black transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] ${active ? "border-[#36d6c3] bg-[#e8f7f6] text-[#0d4f62] dark:bg-cyan-950/60 dark:text-cyan-100" : "border-[#dce7ee] bg-white text-[#31566a] hover:border-[#8fd1d0] hover:bg-[#f4fafb] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}><Icon aria-hidden="true" strokeWidth={1.9} className="h-5 w-5 transition-transform duration-200 group-hover:scale-105" /><span className="truncate">{item.mobileLabel ?? item.label}</span></button>;
+          return <button key={item.path} type="button" onClick={() => { closePanel(); onNavigate(item.path); }} aria-label={item.mobileLabel ?? item.label} aria-current={active ? "page" : undefined} title={item.mobileHint ?? item.label} className={`group flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-black transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36d6c3] ${active ? "border-[#36d6c3] bg-[#e8f7f6] text-[#0d4f62] dark:bg-cyan-950/60 dark:text-cyan-100" : "border-[#dce7ee] bg-white text-[#31566a] hover:border-[#8fd1d0] hover:bg-[#f4fafb] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"}`}><Icon aria-hidden="true" strokeWidth={1.9} className="h-5 w-5 transition-transform duration-200 group-hover:scale-105 dark:text-teal-200" /><span className="truncate">{item.mobileLabel ?? item.label}</span></button>;
         })}
       </div>
     </div>
