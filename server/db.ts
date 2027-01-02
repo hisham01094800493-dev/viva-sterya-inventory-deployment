@@ -8420,7 +8420,8 @@ export async function getLatestPermitSummaries(
   const db = await requireDb();
   const additionWhere = and(allowedWarehouseIds.length ? inArray(additions.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(additions.projectId, projectId) : undefined);
   const disbursementWhere = and(allowedWarehouseIds.length ? inArray(disbursements.warehouseId, allowedWarehouseIds) : undefined, projectId != null ? eq(disbursements.projectId, projectId) : undefined);
-  const [additionRows, disbursementRows] = await Promise.all([
+  const transferWhere = and(allowedWarehouseIds.length ? or(inArray(transfers.fromWarehouseId, allowedWarehouseIds), inArray(transfers.toWarehouseId, allowedWarehouseIds)) : undefined, projectId != null ? eq(transfers.projectId, projectId) : undefined);
+  const [additionRows, disbursementRows, transferRows] = await Promise.all([
     db
       .select({
         id: additions.id,
@@ -8441,10 +8442,21 @@ export async function getLatestPermitSummaries(
       .where(disbursementWhere)
       .orderBy(desc(disbursements.date), desc(disbursements.id))
       .limit(1),
+    db
+      .select({
+        id: transfers.id,
+        eznNum: transfers.eznNum,
+        date: transfers.date,
+      })
+      .from(transfers)
+      .where(transferWhere)
+      .orderBy(desc(transfers.date), desc(transfers.id))
+      .limit(1),
   ]);
   return {
     addition: additionRows[0] ?? null,
     disbursement: disbursementRows[0] ?? null,
+    transfer: transferRows[0] ?? null,
   };
 }
 
